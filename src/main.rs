@@ -1,4 +1,4 @@
-mod capture;
+﻿mod capture;
 mod clipboard;
 mod config;
 mod editor;
@@ -315,14 +315,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let id_capture = MenuId::new("capture");
     let id_settings = MenuId::new("settings");
     let id_quit = MenuId::new("quit");
-    let _ = menu.append(&MenuItem::with_id(id_capture.clone(), "Сделать скриншот", true, None));
-    let _ = menu.append(&MenuItem::with_id(id_settings.clone(), "Настройки", true, None));
-    let _ = menu.append(&MenuItem::with_id(id_quit.clone(), "Выход", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_capture.clone(), "РЎРґРµР»Р°С‚СЊ СЃРєСЂРёРЅС€РѕС‚", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_settings.clone(), "РќР°СЃС‚СЂРѕР№РєРё", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_quit.clone(), "Р’С‹С…РѕРґ", true, None));
 
     let _tray = TrayIconBuilder::new()
         .with_icon(icon)
         .with_menu(Box::new(menu))
-        .with_tooltip("Скриншотер")
+        .with_tooltip("РЎРєСЂРёРЅС€РѕС‚РµСЂ")
         .build()?;
 
     let mut msg = MSG::default();
@@ -501,5 +501,4 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
-}
 }
