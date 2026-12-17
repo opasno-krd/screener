@@ -1,0 +1,510 @@
+mod capture;
+mod clipboard;
+mod config;
+mod editor;
+mod gdi;
+mod settings;
+
+use capture::{bgra_to_rgba, capture_region, save_raw_png, Region};
+use clipboard::{copy_dib, write_png};
+use config::{self, Config};
+use editor::Editor;
+use gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
+use settings::SettingsDlg;
+
+use chrono::Local;
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, hotkey::HotKey, KeyCode, Modifiers};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBuilder};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    COLORREF, GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+use windows::Win32::UI::Shell::{
+    Shell_NotifyIconW, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, NIF_ICON, NIF_MESSAGE,
+    NIF_TIP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetWindowLongPtrW,
+    InvalidateRect, LoadCursorW, LoadIconW, MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage,
+    RegisterClassExW, ReleaseCapture, SetCapture, SetFocus, SetLayeredWindowAttributes,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, UpdateWindow,
+    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW, IDI_APPLICATION,
+    LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
+    SW_SHOW, WAIT_OBJECT_0, WM_APP, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
+};
+
+const WM_TRAY: u32 = WM_APP + 1;
+const COLOR_KEY: u32 = 0x00010101;
+
+#[derive(Clone, Copy)]
+struct Selection {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+struct State {
+    hwnd: HWND,
+    selecting: bool,
+    start: Option<(i32, i32)>,
+    cur: Option<(i32, i32)>,
+    hotkey: HotKey,
+    tx: Sender<Msg>,
+    cfg: Config,
+}
+
+enum Msg {
+    Capture,
+    Save(Option<Selection>),
+    OpenEditor(Option<(Vec<u8>, i32, i32, i32, i32)>),
+    OpenSettings,
+    Quit,
+}
+
+fn w(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+fn hotkey_from_cfg(cfg: &Config) -> HotKey {
+    let m = match cfg.hotkey.modifiers {
+        1 => Modifiers::CONTROL,
+        2 => Modifiers::SHIFT,
+        4 => Modifiers::ALT,
+        _ => Modifiers::CONTROL | Modifiers::SHIFT,
+    };
+    let kc = match cfg.hotkey.key.as_str() {
+        "KeyA" => KeyCode::KeyA,
+        "KeyD" => KeyCode::KeyD,
+        "KeyF" => KeyCode::KeyF,
+        _ => KeyCode::KeyS,
+    };
+    HotKey::new(Some(m), kc)
+}
+
+fn make_tray_icon() -> Result<Icon, Box<dyn std::error::Error>> {
+    let mut rgba = Vec::with_capacity(16 * 16 * 4);
+    for y in 0..16 {
+        for x in 0..16 {
+            let border = x == 0 || x == 15 || y == 0 || y == 15;
+            let inner = x >= 4 && x <= 11 && y >= 4 && y <= 11;
+            let (r, g, b) = if border {
+                (0x1f, 0x1f, 0x1f)
+            } else if inner {
+                (0x2e, 0x86, 0xff)
+            } else {
+                (0xff, 0xff, 0xff)
+            };
+            rgba.push(r);
+            rgba.push(g);
+            rgba.push(b);
+            rgba.push(0xff);
+        }
+    }
+    Ok(Icon::from_rgba(rgba, 16, 16)?)
+}
+
+unsafe extern "system" fn overlay_wnd_proc(
+    hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM,
+) -> LRESULT {
+    match msg {
+        WM_DESTROY => {
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            if wparam.0 == VK_ESCAPE.0 as usize {
+                let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+                if !state_ptr.is_null() {
+                    let state = &mut *state_ptr;
+                    state.selecting = false;
+                    state.start = None;
+                    state.cur = None;
+                    let _ = ReleaseCapture();
+                    let _ = state.tx.send(Msg::Save(None));
+                }
+                LRESULT(0)
+            } else {
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
+        }
+        WM_PAINT => {
+            let mut ps = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();
+            let hdc = windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut ps);
+            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            if !state_ptr.is_null() {
+                let state = &*state_ptr;
+                if state.selecting {
+                    if let (Some(s), Some(e)) = (state.start, state.cur) {
+                        let x = s.0.min(e.0);
+                        let y = s.1.min(e.1);
+                        let ww = (e.0 - s.0).abs();
+                        let hh = (e.1 - s.1).abs();
+                        if ww >= 5 && hh >= 5 {
+                            let pen = windows::Win32::Graphics::Gdi::CreatePen(
+                                windows::Win32::Graphics::Gdi::PEN_STYLE(0),
+                                2,
+                                COLORREF(0x0000FF),
+                            );
+                            let old = windows::Win32::Graphics::Gdi::SelectObject(hdc, pen.into());
+                            let brush = GetStockObject(GET_STOCK_OBJECT_FLAGS(5));
+                            let _ = windows::Win32::Graphics::Gdi::SelectObject(hdc, brush);
+                            windows::Win32::Graphics::Gdi::Rectangle(hdc, x, y, x + ww, y + hh);
+                            let _ = windows::Win32::Graphics::Gdi::SelectObject(hdc, old);
+                            let _ = windows::Win32::Graphics::Gdi::DeleteObject(pen.into());
+                            let txt = format!("{} x {}", ww, hh);
+                            let _ = windows::Win32::Graphics::Gdi::TextOutA(hdc, x + 4, y - 18, txt.as_bytes());
+                        }
+                    }
+                }
+            }
+            let _ = windows::Win32::Graphics::Gdi::EndPaint(hwnd, &ps);
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            if !state_ptr.is_null() {
+                let state = &mut *state_ptr;
+                if state.selecting {
+                    let x = ((lparam.0 & 0xFFFF) as i32) as i32;
+                    let y = (((lparam.0 >> 16) & 0xFFFF) as i32) as i32;
+                    state.cur = Some((x, y));
+                    let _ = InvalidateRect(hwnd, None, false);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN => {
+            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            if !state_ptr.is_null() {
+                let state = &mut *state_ptr;
+                state.selecting = true;
+                let x = ((lparam.0 & 0xFFFF) as i32) as i32;
+                let y = (((lparam.0 >> 16) & 0xFFFF) as i32) as i32;
+                state.start = Some((x, y));
+                state.cur = state.start;
+                let _ = SetCapture(hwnd);
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            if !state_ptr.is_null() {
+                let state = &mut *state_ptr;
+                if state.selecting {
+                    state.selecting = false;
+                    let _ = ReleaseCapture();
+                    if let (Some(s), Some(e)) = (state.start, state.cur) {
+                        if let Some(sel) = capture::normalize(s.0, s.1, e.0, e.1) {
+                            let _ = state.tx.send(Msg::Save(Some(sel)));
+                        } else {
+                            let _ = state.tx.send(Msg::Save(None));
+                        }
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_RBUTTONDOWN => {
+            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            if !state_ptr.is_null() {
+                let state = &mut *state_ptr;
+                state.selecting = false;
+                state.start = None;
+                state.cur = None;
+                let _ = ReleaseCapture();
+                let _ = ShowWindow(hwnd, SW_HIDE);
+                let _ = state.tx.send(Msg::Save(None));
+            }
+            LRESULT(0)
+        }
+        WM_HOTKEY => {
+            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            if !state_ptr.is_null() {
+                let _ = (*state_ptr).tx.send(Msg::Capture);
+            }
+            LRESULT(0)
+        }
+        WM_TRAY => {
+            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            if !state_ptr.is_null() {
+                let state = &mut *state_ptr;
+                if wparam.0 == 1 {
+                    match lparam.0 as u32 {
+                        WM_LBUTTONDBLCLK => {
+                            let _ = state.tx.send(Msg::Capture);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    unsafe {
+        windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        )?;
+    }
+
+    let mut cfg = config::load();
+    let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
+    let mut hotkey = hotkey_from_cfg(&cfg);
+
+    let hinstance = unsafe { GetModuleHandleW(None)? };
+    let class_name = w("ScrClass");
+    let wc = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+        style: CS_HREDRAW | CS_VREDRAW,
+        lpfnWndProc: Some(overlay_wnd_proc),
+        hInstance: hinstance.into(),
+        hCursor: unsafe { LoadCursorW(None, IDC_ARROW)? },
+        hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(5 as *mut _),
+        lpszClassName: windows::core::PCWSTR(class_name.as_ptr()),
+        ..Default::default()
+    };
+    unsafe {
+        RegisterClassExW(&wc);
+    }
+
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE(WS_EX_LAYERED.0 | WS_EX_TOPMOST.0),
+            windows::core::PCWSTR(class_name.as_ptr()),
+            windows::core::PCWSTR(w("Scr").as_ptr()),
+            WINDOW_STYLE(WS_POPUP.0),
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            hinstance,
+            None,
+        )?
+    };
+
+    let state = Box::new(State {
+        hwnd,
+        selecting: false,
+        start: None,
+        cur: None,
+        hotkey: hotkey.clone(),
+        tx: tx.clone(),
+        cfg: cfg.clone(),
+    });
+    unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(state) as isize) };
+
+    unsafe {
+        SetLayeredWindowAttributes(hwnd, COLORREF(COLOR_KEY), 255, LWA_COLORKEY)?;
+        ShowWindow(hwnd, SW_HIDE)?;
+        let _ = UpdateWindow(hwnd);
+    }
+
+    let mut manager = GlobalHotKeyManager::new()?;
+    manager.register(hotkey.clone())?;
+
+    let icon = make_tray_icon()?;
+    let menu = tray_icon::menu::Menu::new();
+    let id_capture = MenuId::new("capture");
+    let id_settings = MenuId::new("settings");
+    let id_quit = MenuId::new("quit");
+    let _ = menu.append(&MenuItem::new("Сделать скриншот", true, Some(id_capture.clone())));
+    let _ = menu.append(&MenuItem::new("Настройки", true, Some(id_settings.clone())));
+    let _ = menu.append(&MenuItem::new("Выход", true, Some(id_quit.clone())));
+
+    let _tray = TrayIconBuilder::new()
+        .with_icon(icon)
+        .with_menu(Box::new(menu))
+        .with_tooltip("Скриншотер")
+        .build()?;
+
+    let mut msg = MSG::default();
+    loop {
+        while let Ok(ev) = MenuEvent::receiver().try_recv() {
+            if ev.id == id_capture {
+                let _ = tx.send(Msg::Capture);
+            } else if ev.id == id_settings {
+                let _ = tx.send(Msg::OpenSettings);
+            } else if ev.id == id_quit {
+                let _ = tx.send(Msg::Quit);
+            }
+        }
+        while let Ok(ev) = GlobalHotKeyEvent::receiver().try_recv() {
+            if ev.state == global_hotkey::GlobalHotKeyState::Released {
+                let _ = tx.send(Msg::Capture);
+            }
+        }
+
+        unsafe {
+            let r = MsgWaitForMultipleObjects(Some(&[]), false, 20, QS_ALLINPUT);
+            if r == WAIT_OBJECT_0 {
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    if msg.message == WM_QUIT {
+                        break;
+                    }
+                    if msg.message == WM_HOTKEY {
+                        let _ = tx.send(Msg::Capture);
+                    }
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+        }
+
+        let mut quit = false;
+        loop {
+            match rx.try_recv() {
+                Ok(Msg::Capture) => {
+                    let (left, top, cx, cy) = capture::virtual_screen_rect();
+                    unsafe {
+                        let _ = SetWindowPos(
+                            hwnd,
+                            Some(HWND_TOPMOST),
+                            left,
+                            top,
+                            cx,
+                            cy,
+                            SWP_NOACTIVATE,
+                        );
+                        let _ = ShowWindow(hwnd, SW_SHOW);
+                        let _ = SetFocus(hwnd);
+                        let _ = UpdateWindow(hwnd);
+                    }
+                }
+                Ok(Msg::Save(sel)) => {
+                    if let Some(s) = sel {
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                            let _ = UpdateWindow(hwnd);
+                            let _ = InvalidateRect(hwnd, None, true);
+                        }
+                        if let Some(buf) = capture::capture_region(s) {
+                            if cfg.autosave {
+                                let _ = save_raw_png(&buf, s.w as u32, s.h as u32);
+                            }
+                            let rgb = bgra_to_rgba(&buf);
+                            if cfg.mode == "editor" {
+                                let _ = tx.send(Msg::OpenEditor(Some((rgb, s.w, s.h, s.x, s.y))));
+                            } else {
+                                let _ = copy_dib(hwnd, &buf, s.w as u32, s.h as u32);
+                            }
+                        }
+                    } else {
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                        }
+                    }
+                }
+                Ok(Msg::OpenEditor(Some((buf, w, h, x, y)))) => {
+                    if let Some(editor_hwnd) = Editor::new(buf, w, h, x, y) {
+                        let mut em = MSG::default();
+                        loop {
+                            while let Ok(ev) = MenuEvent::receiver().try_recv() {
+                                if ev.id == id_quit {
+                                    let _ = tx.send(Msg::Quit);
+                                }
+                            }
+                            unsafe {
+                                let r = MsgWaitForMultipleObjects(Some(&[]), false, 20, QS_ALLINPUT);
+                                if r == WAIT_OBJECT_0 {
+                                    while PeekMessageW(&mut em, None, 0, 0, PM_REMOVE).as_bool() {
+                                        if em.message == WM_QUIT {
+                                            break;
+                                        }
+                                        if em.message == WM_KEYDOWN {
+                                            let vk = em.wParam.0 as u32;
+                                            if vk == 27 {
+                                                let _ = DestroyWindow(editor_hwnd);
+                                                break;
+                                            }
+                                        }
+                                        TranslateMessage(&em);
+                                        DispatchMessageW(&em);
+                                    }
+                                }
+                            }
+                            let ptr = GetWindowLongPtrW(editor_hwnd, GWLP_USERDATA) as *mut Editor;
+                            if ptr.is_null() {
+                                break;
+                            }
+                        }
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                        }
+                    }
+                }
+                Ok(Msg::OpenEditor(None)) => {
+                    unsafe {
+                        let _ = ShowWindow(hwnd, SW_HIDE);
+                    }
+                }
+                Ok(Msg::OpenSettings) => {
+                    let dlg_cfg = cfg.clone();
+                    if let Some(dlg_hwnd) = SettingsDlg::open(hwnd, dlg_cfg) {
+                        let mut dm = MSG::default();
+                        loop {
+                            while let Ok(ev) = MenuEvent::receiver().try_recv() {
+                                if ev.id == id_quit {
+                                    let _ = tx.send(Msg::Quit);
+                                }
+                            }
+                            unsafe {
+                                let r = MsgWaitForMultipleObjects(Some(&[]), false, 20, QS_ALLINPUT);
+                                if r == WAIT_OBJECT_0 {
+                                    while PeekMessageW(&mut dm, None, 0, 0, PM_REMOVE).as_bool() {
+                                        if dm.message == WM_QUIT {
+                                            break;
+                                        }
+                                        TranslateMessage(&dm);
+                                        DispatchMessageW(&dm);
+                                    }
+                                }
+                            }
+                            let ptr = GetWindowLongPtrW(dlg_hwnd, GWLP_USERDATA) as *mut SettingsDlg;
+                            if ptr.is_null() {
+                                break;
+                            }
+                        }
+                    }
+                    cfg = config::load();
+                    let new_hotkey = hotkey_from_cfg(&cfg);
+                    if new_hotkey != hotkey {
+                        let _ = manager.unregister(hotkey.clone());
+                        let _ = manager.register(new_hotkey.clone());
+                        hotkey = new_hotkey;
+                        let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+                        if !state_ptr.is_null() {
+                            let state = &mut *state_ptr;
+                            state.hotkey = hotkey.clone();
+                            state.cfg = cfg.clone();
+                        }
+                    }
+                }
+                Ok(Msg::Quit) => {
+                    unsafe { PostQuitMessage(0); }
+                    quit = true;
+                    break;
+                }
+                Err(_) => {}
+            }
+            break;
+        }
+        if quit {
+            break;
+        }
+    }
+    Ok(())
+}
