@@ -21,9 +21,10 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBuilder};
 use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AlphaBlend, BLENDFUNCTION, GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ, InvalidateRect,
-    PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
-    SelectObject, BitBlt, SRCCOPY, CreatePen, PEN_STYLE, PS_SOLID, HDC,
+    AlphaBlend, BLENDFUNCTION, BITMAPINFO, DIB_RGB_COLORS, GetStockObject, GET_STOCK_OBJECT_FLAGS,
+    HGDIOBJ, HDC, InvalidateRect, PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap,
+    CreateCompatibleDC, DeleteDC, DeleteObject, SelectObject, BitBlt, SRCCOPY, CreatePen,
+    PEN_STYLE, PS_SOLID, SetDIBitsToDevice, Rectangle,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -393,12 +394,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let (left, top, cx, cy) = capture::virtual_screen_rect();
                     let full = capture::capture_region(capture::Selection { x: left, y: top, w: cx, h: cy }).unwrap_or_default();
                     {
-                        let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
-                        if !state_ptr.is_null() {
-                            let state = &mut *state_ptr;
-                            state.screen_buf = full;
-                            state.screen_w = cx;
-                            state.screen_h = cy;
+                        unsafe {
+                            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+                            if !state_ptr.is_null() {
+                                let state = &mut *state_ptr;
+                                state.screen_buf = full;
+                                state.screen_w = cx;
+                                state.screen_h = cy;
+                            }
                         }
                     }
                     unsafe {
