@@ -1,4 +1,4 @@
-﻿use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
+use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
 use std::collections::VecDeque;
 use windows::Win32::Foundation::{COLORREF, HWND, HINSTANCE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -430,7 +430,6 @@ unsafe extern "system" fn edit_wnd_proc(
             let _ = DestroyWindow(hwnd);
             LRESULT(0)
         }
-        }
         WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP => {
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor;
             if ptr.is_null() {
@@ -508,3 +507,4 @@ unsafe extern "system" fn edit_wnd_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
+}
