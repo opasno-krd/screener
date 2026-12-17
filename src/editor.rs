@@ -1,15 +1,17 @@
-﻿use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
+use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
 use std::collections::VecDeque;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, HINSTANCE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreatePen, DeleteObject, EndPaint, GetDC, GetDIBits,
     GetStockObject, LineTo, MoveToEx, Rectangle, ReleaseDC, SelectObject, SetDIBitsToDevice,
-    BITMAPINFO, DIB_RGB_COLORS, NULL_BRUSH, PEN_STYLE, PS_SOLID, SRCCOPY, COLORREF, HGDIOBJ,
+    BITMAPINFO, DIB_RGB_COLORS, HGDIOBJ, NULL_BRUSH, PEN_STYLE, PS_SOLID, SRCCOPY,
 };
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetCursorPos, GetMessageW,
-    GetWindowLongPtrW, LoadCursorW, LoadIconW, PostQuitMessage, RegisterClassExW, SetCapture,
-    SetWindowLongPtrW, ShowWindow, TranslateMessage, UpdateWindow, InvalidateRect, ReleaseCapture,
+    GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW, LoadIconW, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW,
+    ShowWindow, TranslateMessage, UpdateWindow, InvalidateRect,
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, MSG,
     PAINTSTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WM_DESTROY, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WS_BORDER,
@@ -70,14 +72,15 @@ fn w(s: &str) -> Vec<u16> {
 }
 
 impl Editor {
-    pub fn new(buf: Vec<u8>, w: i32, h: i32, x: i32, y: i32) -> Option<HWND> {
+    pub fn new(buf: Vec<u8>, width: i32, height: i32, x: i32, y: i32) -> Option<HWND> {
         unsafe {
             let class = w("ScrEdit");
+            let hinst: HINSTANCE = GetModuleHandleW(None).ok()?.into();
             let wc = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_HREDRAW | CS_VREDRAW,
                 lpfnWndProc: Some(edit_wnd_proc),
-                hInstance: windows::Win32::System::LibraryLoader::GetModuleHandleW(None).ok()?,
+                hInstance: hinst,
                 hCursor: LoadCursorW(None, IDC_ARROW).ok()?,
                 hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(5 as *mut _),
                 lpszClassName: windows::core::PCWSTR(class.as_ptr()),
@@ -92,19 +95,19 @@ impl Editor {
                 WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0),
                 x,
                 y,
-                w,
-                h + BTN_H,
+                width,
+                height + BTN_H,
                 None,
                 None,
-                wc.hInstance,
+                Some(hinst),
                 None,
             )
             .ok()?;
             let mut editor = Box::new(Editor {
                 hwnd,
                 buf,
-                w,
-                h,
+                w: width,
+                h: height,
                 shapes: Vec::new(),
                 undo: VecDeque::with_capacity(64),
                 tool: Tool::Pen,
@@ -157,7 +160,7 @@ impl Editor {
     pub fn undo(&mut self) {
         if let Some(prev) = self.undo.pop_back() {
             self.shapes = prev;
-            let _ = unsafe { InvalidateRect(self.hwnd, None, false) };
+            let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
         }
     }
 
@@ -388,13 +391,15 @@ impl Editor {
     }
 }
 
-unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn edit_wnd_proc(
+    hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM,
+) -> LRESULT {
     match msg {
         WM_DESTROY => {
             LRESULT(0)
         }
         WM_NCDESTROY => {
-            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Editor;
+            let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor;
             if !ptr.is_null() {
                 let _ = Box::from_raw(ptr);
             }
@@ -403,7 +408,7 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let hdc = BeginPaint(hwnd, &mut ps);
-            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Editor;
+            let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor;
             if !ptr.is_null() {
                 (*ptr).render(hdc);
             }
@@ -411,7 +416,7 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
             LRESULT(0)
         }
         WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP => {
-            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Editor;
+            let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor;
             if ptr.is_null() {
                 return DefWindowProcW(hwnd, msg, wparam, lparam);
             }
@@ -424,7 +429,7 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                         for (bx, by, bw, bh, action) in &ed.btn_rects {
                             if x >= *bx && x <= *bx + *bw && y >= *by && y <= *by + *bh {
                                 ed.action(*action);
-                                let _ = InvalidateRect(hwnd, None, false);
+                                let _ = InvalidateRect(Some(hwnd), None, false);
                                 return LRESULT(0);
                             }
                         }
@@ -438,7 +443,7 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                 WM_MOUSEMOVE => {
                     if ed.drawing {
                         ed.cur = (x, y);
-                        let _ = InvalidateRect(hwnd, None, false);
+                        let _ = InvalidateRect(Some(hwnd), None, false);
                     }
                 }
                 WM_LBUTTONUP => {
@@ -449,7 +454,7 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                             ed.push();
                             ed.shapes.push(shape);
                         }
-                        let _ = InvalidateRect(hwnd, None, false);
+                        let _ = InvalidateRect(Some(hwnd), None, false);
                     }
                 }
                 _ => {}
@@ -457,7 +462,7 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
             LRESULT(0)
         }
         WM_KEYDOWN => {
-            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Editor;
+            let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor;
             if ptr.is_null() {
                 return DefWindowProcW(hwnd, msg, wparam, lparam);
             }
@@ -466,7 +471,7 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
                 let _ = DestroyWindow(hwnd);
             } else if wparam.0 == 0x5A && (GetAsyncKeyState(0x11) as u32 & 0x8000) != 0 {
                 ed.undo();
-                let _ = InvalidateRect(hwnd, None, false);
+                let _ = InvalidateRect(Some(hwnd), None, false);
             } else if wparam.0 == 0x43 && (GetAsyncKeyState(0x11) as u32 & 0x8000) != 0 {
                 let out = ed.finalize();
                 let _ = crate::clipboard::copy_dib(ed.hwnd, &out, ed.w as u32, ed.h as u32);
@@ -488,4 +493,3 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
-

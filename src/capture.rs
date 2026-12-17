@@ -11,14 +11,14 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics;
 
 #[derive(Clone, Copy)]
-pub struct Region {
+pub struct Selection {
     pub x: i32,
     pub y: i32,
     pub w: i32,
     pub h: i32,
 }
 
-pub fn normalize(x1: i32, y1: i32, x2: i32, y2: i32) -> Option<Region> {
+pub fn normalize(x1: i32, y1: i32, x2: i32, y2: i32) -> Option<Selection> {
     let x = x1.min(x2);
     let y = y1.min(y2);
     let w = (x2 - x1).abs();
@@ -26,7 +26,7 @@ pub fn normalize(x1: i32, y1: i32, x2: i32, y2: i32) -> Option<Region> {
     if w < 5 || h < 5 {
         return None;
     }
-    Some(Region { x, y, w, h })
+    Some(Selection { x, y, w, h })
 }
 
 pub fn virtual_screen_rect() -> (i32, i32, i32, i32) {
@@ -39,7 +39,7 @@ pub fn virtual_screen_rect() -> (i32, i32, i32, i32) {
     }
 }
 
-pub fn capture_region(sel: Region) -> Option<Vec<u8>> {
+pub fn capture_region(sel: Selection) -> Option<Vec<u8>> {
     let screen = ScreenDc::new()?;
     let mem = MemDc::new()?;
     unsafe {

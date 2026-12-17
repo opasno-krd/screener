@@ -5,7 +5,7 @@ mod editor;
 mod gdi;
 mod settings;
 
-use capture::{bgra_to_rgba, capture_region, save_raw_png, Region};
+use capture::{bgra_to_rgba, capture_region, save_raw_png, Selection};
 use clipboard::{copy_dib, write_png};
 use config::Config;
 use editor::Editor;
@@ -23,13 +23,16 @@ use windows::Win32::Graphics::Gdi::{
     GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ, InvalidateRect, PAINTSTRUCT, UpdateWindow,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE,
+};
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, NIF_ICON, NIF_MESSAGE,
     NIF_TIP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetWindowLongPtrW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+use windows::Win32::UI::WindowsAndMessaging::{
     HMENU, LoadCursorW, LoadIconW, MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage,
     RegisterClassExW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
@@ -37,18 +40,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN, WINDOW_EX_STYLE, WINDOW_STYLE,
     WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
+    GetWindowLongPtrW as GetWindowLongPtrW_,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
 const COLOR_KEY: u32 = 0x00010101;
-
-#[derive(Clone, Copy)]
-struct Selection {
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-}
 
 struct State {
     hwnd: HWND,
@@ -120,7 +116,7 @@ unsafe extern "system" fn overlay_wnd_proc(
         }
         WM_KEYDOWN => {
             if wparam.0 == VK_ESCAPE.0 as usize {
-                let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+                let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
                 if !state_ptr.is_null() {
                     let state = &mut *state_ptr;
                     state.selecting = false;
@@ -137,7 +133,7 @@ unsafe extern "system" fn overlay_wnd_proc(
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
             let hdc = windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut ps);
-            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
                 let state = &*state_ptr;
                 if state.selecting {
@@ -168,20 +164,20 @@ unsafe extern "system" fn overlay_wnd_proc(
             LRESULT(0)
         }
         WM_MOUSEMOVE => {
-            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
                 let state = &mut *state_ptr;
                 if state.selecting {
                     let x = ((lparam.0 & 0xFFFF) as i32) as i32;
                     let y = (((lparam.0 >> 16) & 0xFFFF) as i32) as i32;
                     state.cur = Some((x, y));
-                    let _ = InvalidateRect(hwnd, None, false);
+                    let _ = InvalidateRect(Some(hwnd), None, false);
                 }
             }
             LRESULT(0)
         }
         WM_LBUTTONDOWN => {
-            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
                 let state = &mut *state_ptr;
                 state.selecting = true;
@@ -190,12 +186,12 @@ unsafe extern "system" fn overlay_wnd_proc(
                 state.start = Some((x, y));
                 state.cur = state.start;
                 let _ = SetCapture(hwnd);
-                let _ = InvalidateRect(hwnd, None, false);
+                let _ = InvalidateRect(Some(hwnd), None, false);
             }
             LRESULT(0)
         }
         WM_LBUTTONUP => {
-            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
                 let state = &mut *state_ptr;
                 if state.selecting {
@@ -213,7 +209,7 @@ unsafe extern "system" fn overlay_wnd_proc(
             LRESULT(0)
         }
         WM_RBUTTONDOWN => {
-            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
                 let state = &mut *state_ptr;
                 state.selecting = false;
@@ -226,14 +222,14 @@ unsafe extern "system" fn overlay_wnd_proc(
             LRESULT(0)
         }
         WM_HOTKEY => {
-            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
                 let _ = (*state_ptr).tx.send(Msg::Capture);
             }
             LRESULT(0)
         }
         WM_TRAY => {
-            let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
                 let state = &mut *state_ptr;
                 if wparam.0 == 1 {
@@ -274,7 +270,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lpszClassName: windows::core::PCWSTR(class_name.as_ptr()),
         ..Default::default()
     };
-    unsafe { RegisterClassExW(&wc)? };
+    unsafe {
+        let _ = RegisterClassExW(&wc);
+    }
 
     let hwnd = unsafe {
         CreateWindowExW(
@@ -306,7 +304,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     unsafe {
         SetLayeredWindowAttributes(hwnd, COLORREF(COLOR_KEY), 255, LWA_COLORKEY)?;
-        ShowWindow(hwnd, SW_HIDE)?;
+        let _ = ShowWindow(hwnd, SW_HIDE);
         let _ = UpdateWindow(hwnd);
     }
 
@@ -318,9 +316,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let id_capture = MenuId::new("capture");
     let id_settings = MenuId::new("settings");
     let id_quit = MenuId::new("quit");
-    let _ = menu.append(&MenuItem::new("Сделать скриншот", true, Some(id_capture.clone())));
-    let _ = menu.append(&MenuItem::new("Настройки", true, Some(id_settings.clone())));
-    let _ = menu.append(&MenuItem::new("Выход", true, Some(id_quit.clone())));
+    let _ = menu.append(&MenuItem::with_id(id_capture.clone(), "Сделать скриншот", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_settings.clone(), "Настройки", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_quit.clone(), "Выход", true, None));
 
     let _tray = TrayIconBuilder::new()
         .with_icon(icon)
@@ -377,7 +375,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             SWP_NOACTIVATE,
                         );
                         let _ = ShowWindow(hwnd, SW_SHOW);
-                        let _ = SetFocus(hwnd);
+                        let _ = SetFocus(Some(hwnd));
                         let _ = UpdateWindow(hwnd);
                     }
                 }
@@ -386,7 +384,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         unsafe {
                             let _ = ShowWindow(hwnd, SW_HIDE);
                             let _ = UpdateWindow(hwnd);
-                            let _ = InvalidateRect(hwnd, None, true);
+                            let _ = InvalidateRect(Some(hwnd), None, true);
                         }
                         if let Some(buf) = capture::capture_region(s) {
                             if cfg.autosave {
@@ -433,7 +431,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            let ptr = GetWindowLongPtrW(editor_hwnd, GWLP_USERDATA) as *mut editor::Editor;
+                            let ptr = GetWindowLongPtrW_(editor_hwnd, GWLP_USERDATA) as *mut editor::Editor;
                             if ptr.is_null() {
                                 break;
                             }
@@ -470,7 +468,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            let ptr = GetWindowLongPtrW(dlg_hwnd, GWLP_USERDATA) as *mut settings::SettingsDlg;
+                            let ptr = GetWindowLongPtrW_(dlg_hwnd, GWLP_USERDATA) as *mut settings::SettingsDlg;
                             if ptr.is_null() {
                                 break;
                             }
@@ -482,7 +480,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = manager.unregister(hotkey.clone());
                         let _ = manager.register(new_hotkey.clone());
                         hotkey = new_hotkey;
-                        let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
+                        let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
                         if !state_ptr.is_null() {
                             let state = &mut *state_ptr;
                             state.hotkey = hotkey.clone();
@@ -504,4 +502,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
 }

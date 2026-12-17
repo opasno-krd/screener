@@ -54,7 +54,8 @@ pub fn save(cfg: &Config) {
 
 pub fn set_autorun(enable: bool) {
     use windows::Win32::System::Registry::{
-        RegCreateKeyExW, RegSetValueExW, HKEY_CURRENT_USER, KEY_WRITE,
+        RegCreateKeyExW, RegSetValueExW, HKEY_CURRENT_USER, KEY_WRITE, REG_OPEN_CREATE_OPTIONS,
+        REG_OPTION_NON_VOLATILE, REG_VALUE_TYPE,
     };
     use windows::core::PCWSTR;
     unsafe {
@@ -69,7 +70,7 @@ pub fn set_autorun(enable: bool) {
             PCWSTR(path.as_ptr()),
             0,
             None,
-            0,
+            Some(REG_OPTION_NON_VOLATILE.0),
             KEY_WRITE,
             None,
             &mut hkey,
@@ -78,7 +79,15 @@ pub fn set_autorun(enable: bool) {
         .is_ok()
         {
             if enable {
-                let _ = RegSetValueExW(hkey, PCWSTR(app.as_ptr()), 0, 1, Some(val.as_bytes()));
+                let bytes =
+                    std::slice::from_raw_parts(val.as_ptr() as *const u8, val.len() * 2);
+                let _ = RegSetValueExW(
+                    hkey,
+                    PCWSTR(app.as_ptr()),
+                    Some(0),
+                    REG_VALUE_TYPE(1),
+                    Some(bytes),
+                );
             } else {
                 let _ = windows::Win32::System::Registry::RegDeleteValueW(hkey, PCWSTR(app.as_ptr()));
             }
