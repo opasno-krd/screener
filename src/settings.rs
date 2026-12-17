@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::gdi::HBrushGuard;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{UpdateWindow as GdiUpdateWindow, HBRUSH};
+use windows::Win32::Graphics::Gdi::{UpdateWindow, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
@@ -132,12 +132,12 @@ unsafe extern "system" fn settings_wnd_proc(
             };
             mk(1000, 12, 12, 140, 18, "Горячая клавиша:", 0, "STATIC");
             mk(1001, 160, 10, 150, 22, "Ctrl+Shift+S", WS_BORDER.0, "EDIT");
-            mk(1002, 12, 44, 180, 22, "Редактор", BS_AUTORADIOBUTTON, "BUTTON");
-            mk(1003, 200, 44, 180, 22, "Сразу в буфер", BS_AUTORADIOBUTTON, "BUTTON");
-            mk(1004, 12, 78, 220, 22, "Автосохранение raw", BS_AUTOCHECKBOX, "BUTTON");
-            mk(1005, 12, 112, 260, 22, "Запускать с Windows", BS_AUTOCHECKBOX, "BUTTON");
-            mk(1, 250, 250, 80, 26, "OK", BS_PUSHBUTTON, "BUTTON");
-            mk(2, 340, 250, 80, 26, "Отмена", BS_PUSHBUTTON, "BUTTON");
+            mk(1002, 12, 44, 180, 22, "Редактор", BS_AUTORADIOBUTTON as u32, "BUTTON");
+            mk(1003, 200, 44, 180, 22, "Сразу в буфер", BS_AUTORADIOBUTTON as u32, "BUTTON");
+            mk(1004, 12, 78, 220, 22, "Автосохранение raw", BS_AUTOCHECKBOX as u32, "BUTTON");
+            mk(1005, 12, 112, 260, 22, "Запускать с Windows", BS_AUTOCHECKBOX as u32, "BUTTON");
+            mk(1, 250, 250, 80, 26, "OK", BS_PUSHBUTTON as u32, "BUTTON");
+            mk(2, 340, 250, 80, 26, "Отмена", BS_PUSHBUTTON as u32, "BUTTON");
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
                 let dlg = &mut *ptr;
@@ -157,7 +157,7 @@ unsafe extern "system" fn settings_wnd_proc(
         WM_PAINT => {
             let mut ps = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();
             let hdc = windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut ps);
-            if let Some(b) = HBrushGuard::solid(0x00FFFFFF) {
+            if let Some(b) = HBrushGuard::solid(COLORREF(0x00FFFFFF)) {
                 let _ = windows::Win32::Graphics::Gdi::FillRect(hdc, &ps.rcPaint, b.0);
             }
             let _ = windows::Win32::Graphics::Gdi::EndPaint(hwnd, &ps);

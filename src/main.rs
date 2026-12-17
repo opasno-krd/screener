@@ -115,15 +115,15 @@ unsafe extern "system" fn overlay_wnd_proc(
         }
         WM_KEYDOWN => {
             if wparam.0 == VK_ESCAPE.0 as usize {
-                let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
-                if !state_ptr.is_null() {
-                    let state = &mut *state_ptr;
-                    state.selecting = false;
-                    state.start = None;
-                    state.cur = None;
-                    let _ = ReleaseCapture();
-                    let _ = state.tx.send(Msg::Save(None));
-                }
+            let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
+            if !state_ptr.is_null() {
+                let state = unsafe { &mut *state_ptr };
+                state.selecting = false;
+                state.start = None;
+                state.cur = None;
+                let _ = ReleaseCapture();
+                let _ = state.tx.send(Msg::Save(None));
+            }
                 LRESULT(0)
             } else {
                 DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -176,23 +176,23 @@ unsafe extern "system" fn overlay_wnd_proc(
             LRESULT(0)
         }
         WM_LBUTTONDOWN => {
-            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
-            if !state_ptr.is_null() {
-                let state = &mut *state_ptr;
-                state.selecting = true;
-                let x = ((lparam.0 & 0xFFFF) as i32) as i32;
-                let y = (((lparam.0 >> 16) & 0xFFFF) as i32) as i32;
-                state.start = Some((x, y));
-                state.cur = state.start;
-                let _ = SetCapture(hwnd);
-                let _ = InvalidateRect(Some(hwnd), None, false);
-            }
-            LRESULT(0)
+    let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
+    if !state_ptr.is_null() {
+        let state = unsafe { &mut *state_ptr };
+        state.selecting = true;
+        let x = ((lparam.0 & 0xFFFF) as i32) as i32;
+        let y = (((lparam.0 >> 16) & 0xFFFF) as i32) as i32;
+        state.start = Some((x, y));
+        state.cur = state.start;
+        let _ = SetCapture(hwnd);
+        let _ = InvalidateRect(Some(hwnd), None, false);
+    }
+    LRESULT(0)
         }
         WM_LBUTTONUP => {
-            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
             if !state_ptr.is_null() {
-                let state = &mut *state_ptr;
+                let state = unsafe { &mut *state_ptr };
                 if state.selecting {
                     state.selecting = false;
                     let _ = ReleaseCapture();
@@ -208,9 +208,9 @@ unsafe extern "system" fn overlay_wnd_proc(
             LRESULT(0)
         }
         WM_RBUTTONDOWN => {
-            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
             if !state_ptr.is_null() {
-                let state = &mut *state_ptr;
+                let state = unsafe { &mut *state_ptr };
                 state.selecting = false;
                 state.start = None;
                 state.cur = None;
@@ -221,16 +221,16 @@ unsafe extern "system" fn overlay_wnd_proc(
             LRESULT(0)
         }
         WM_HOTKEY => {
-            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
             if !state_ptr.is_null() {
                 let _ = (*state_ptr).tx.send(Msg::Capture);
             }
             LRESULT(0)
         }
         WM_TRAY => {
-            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+            let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
             if !state_ptr.is_null() {
-                let state = &mut *state_ptr;
+                let state = unsafe { &mut *state_ptr };
                 if wparam.0 == 1 {
                     match lparam.0 as u32 {
                         WM_LBUTTONDBLCLK => {
@@ -425,21 +425,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 break;
                                             }
                                         }
-                                        TranslateMessage(&em);
-                                        DispatchMessageW(&em);
-                                    }
-                                }
-                            }
-                            let ptr = GetWindowLongPtrW_(editor_hwnd, GWLP_USERDATA) as *mut editor::Editor;
-                            if ptr.is_null() {
-                                break;
-                            }
+                            let _ = TranslateMessage(&em);
+                            let _ = DispatchMessageW(&em);
                         }
-                        unsafe {
-                            let _ = ShowWindow(hwnd, SW_HIDE);
+                    }
+                    unsafe {
+                        let ptr = GetWindowLongPtrW_(editor_hwnd, GWLP_USERDATA) as *mut editor::Editor;
+                        if ptr.is_null() {
+                            break;
                         }
                     }
                 }
+                unsafe {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                }
+            }
+        }
                 Ok(Msg::OpenEditor(None)) => {
                     unsafe {
                         let _ = ShowWindow(hwnd, SW_HIDE);
@@ -467,9 +468,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            let ptr = GetWindowLongPtrW_(dlg_hwnd, GWLP_USERDATA) as *mut settings::SettingsDlg;
-                            if ptr.is_null() {
-                                break;
+                            unsafe {
+                                let ptr = GetWindowLongPtrW_(dlg_hwnd, GWLP_USERDATA) as *mut settings::SettingsDlg;
+                                if ptr.is_null() {
+                                    break;
+                                }
                             }
                         }
                     }
@@ -479,11 +482,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let _ = manager.unregister(hotkey.clone());
                         let _ = manager.register(new_hotkey.clone());
                         hotkey = new_hotkey;
-                        let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
-                        if !state_ptr.is_null() {
-                            let state = &mut *state_ptr;
-                            state.hotkey = hotkey.clone();
-                            state.cfg = cfg.clone();
+                        unsafe {
+                            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+                            if !state_ptr.is_null() {
+                                let state = &mut *state_ptr;
+                                state.hotkey = hotkey.clone();
+                                state.cfg = cfg.clone();
+                            }
                         }
                     }
                 }
