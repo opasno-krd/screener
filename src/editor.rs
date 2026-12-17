@@ -1,4 +1,4 @@
-use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
+﻿use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
 use std::collections::VecDeque;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -488,3 +488,4 @@ unsafe extern "system" fn edit_wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
 }
+

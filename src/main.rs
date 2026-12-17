@@ -7,35 +7,34 @@ mod settings;
 
 use capture::{bgra_to_rgba, capture_region, save_raw_png, Region};
 use clipboard::{copy_dib, write_png};
-use config::{self, Config};
+use config::Config;
 use editor::Editor;
 use gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
 use settings::SettingsDlg;
 
 use chrono::Local;
-use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, hotkey::HotKey, KeyCode, Modifiers};
+use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::{Code, HotKey, Modifiers}};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBuilder};
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    COLORREF, GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ,
+    GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ, InvalidateRect, PAINTSTRUCT, UpdateWindow,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE};
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, NIF_ICON, NIF_MESSAGE,
     NIF_TIP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetWindowLongPtrW,
-    InvalidateRect, LoadCursorW, LoadIconW, MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage,
-    RegisterClassExW, ReleaseCapture, SetCapture, SetFocus, SetLayeredWindowAttributes,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, UpdateWindow,
-    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW, IDI_APPLICATION,
-    LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
-    SW_SHOW, WAIT_OBJECT_0, WM_APP, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
+    HMENU, LoadCursorW, LoadIconW, MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage,
+    RegisterClassExW, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
+    IDI_APPLICATION, LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN, WINDOW_EX_STYLE, WINDOW_STYLE,
     WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
 };
@@ -81,10 +80,10 @@ fn hotkey_from_cfg(cfg: &Config) -> HotKey {
         _ => Modifiers::CONTROL | Modifiers::SHIFT,
     };
     let kc = match cfg.hotkey.key.as_str() {
-        "KeyA" => KeyCode::KeyA,
-        "KeyD" => KeyCode::KeyD,
-        "KeyF" => KeyCode::KeyF,
-        _ => KeyCode::KeyS,
+        "KeyA" => Code::KeyA,
+        "KeyD" => Code::KeyD,
+        "KeyF" => Code::KeyF,
+        _ => Code::KeyS,
     };
     HotKey::new(Some(m), kc)
 }
@@ -136,7 +135,7 @@ unsafe extern "system" fn overlay_wnd_proc(
             }
         }
         WM_PAINT => {
-            let mut ps = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();
+            let mut ps = PAINTSTRUCT::default();
             let hdc = windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut ps);
             let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
@@ -275,9 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lpszClassName: windows::core::PCWSTR(class_name.as_ptr()),
         ..Default::default()
     };
-    unsafe {
-        RegisterClassExW(&wc);
-    }
+    unsafe { RegisterClassExW(&wc)? };
 
     let hwnd = unsafe {
         CreateWindowExW(
@@ -343,7 +340,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         while let Ok(ev) = GlobalHotKeyEvent::receiver().try_recv() {
-            if ev.state == global_hotkey::GlobalHotKeyState::Released {
+            if ev.state == HotKeyState::Released {
                 let _ = tx.send(Msg::Capture);
             }
         }
@@ -436,7 +433,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            let ptr = GetWindowLongPtrW(editor_hwnd, GWLP_USERDATA) as *mut Editor;
+                            let ptr = GetWindowLongPtrW(editor_hwnd, GWLP_USERDATA) as *mut editor::Editor;
                             if ptr.is_null() {
                                 break;
                             }
@@ -473,7 +470,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                             }
-                            let ptr = GetWindowLongPtrW(dlg_hwnd, GWLP_USERDATA) as *mut SettingsDlg;
+                            let ptr = GetWindowLongPtrW(dlg_hwnd, GWLP_USERDATA) as *mut settings::SettingsDlg;
                             if ptr.is_null() {
                                 break;
                             }

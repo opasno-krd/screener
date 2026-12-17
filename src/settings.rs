@@ -1,7 +1,7 @@
-use crate::config::{self, Config};
+﻿use crate::config::Config;
 use crate::gdi::HBrushGuard;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, HMENU, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
@@ -41,7 +41,7 @@ impl SettingsDlg {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(class.as_ptr()),
-                PCWSTR(w("Настройки").as_ptr()),
+                PCWSTR(w("РќР°СЃС‚СЂРѕР№РєРё").as_ptr()),
                 WINDOW_STYLE(WS_OVERLAPPED.0 | WS_SYSMENU.0 | WS_VISIBLE.0),
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
@@ -56,7 +56,7 @@ impl SettingsDlg {
             let dlg = Box::new(SettingsDlg { hwnd, cfg, capturing: false });
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(dlg) as isize);
             let _ = ShowWindow(hwnd, SW_SHOW);
-            let _ = UpdateWindow(hwnd);
+            let _ = windows::Win32::Graphics::Gdi::UpdateWindow(hwnd);
             Some(hwnd)
         }
     }
@@ -93,7 +93,7 @@ unsafe extern "system" fn settings_wnd_proc(
             LRESULT(0)
         }
         WM_NCDESTROY => {
-            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
+            let ptr = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
                 let _ = Box::from_raw(ptr);
             }
@@ -104,14 +104,14 @@ unsafe extern "system" fn settings_wnd_proc(
             let _ = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(w("STATIC").as_ptr()),
-                PCWSTR(w("Горячая клавиша:").as_ptr()),
+                PCWSTR(w("Р“РѕСЂСЏС‡Р°СЏ РєР»Р°РІРёС€Р°:").as_ptr()),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0),
                 12,
                 12,
                 140,
                 18,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(1000)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(1000)),
                 hinst,
                 None,
             );
@@ -125,63 +125,63 @@ unsafe extern "system" fn settings_wnd_proc(
                 150,
                 22,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(1001)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(1001)),
                 hinst,
                 None,
             );
             let _ = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(w("BUTTON").as_ptr()),
-                PCWSTR(w("Редактор").as_ptr()),
+                PCWSTR(w("Р РµРґР°РєС‚РѕСЂ").as_ptr()),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTORADIOBUTTON.0),
                 12,
                 44,
                 180,
                 22,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(1002)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(1002)),
                 hinst,
                 None,
             );
             let _ = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(w("BUTTON").as_ptr()),
-                PCWSTR(w("Сразу в буфер").as_ptr()),
+                PCWSTR(w("РЎСЂР°Р·Сѓ РІ Р±СѓС„РµСЂ").as_ptr()),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTORADIOBUTTON.0),
                 200,
                 44,
                 180,
                 22,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(1003)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(1003)),
                 hinst,
                 None,
             );
             let _ = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(w("BUTTON").as_ptr()),
-                PCWSTR(w("Автосохранение raw").as_ptr()),
+                PCWSTR(w("РђРІС‚РѕСЃРѕС…СЂР°РЅРµРЅРёРµ raw").as_ptr()),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTOCHECKBOX.0),
                 12,
                 78,
                 220,
                 22,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(1004)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(1004)),
                 hinst,
                 None,
             );
             let _ = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(w("BUTTON").as_ptr()),
-                PCWSTR(w("Запускать с Windows").as_ptr()),
+                PCWSTR(w("Р—Р°РїСѓСЃРєР°С‚СЊ СЃ Windows").as_ptr()),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_AUTOCHECKBOX.0),
                 12,
                 112,
                 260,
                 22,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(1005)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(1005)),
                 hinst,
                 None,
             );
@@ -195,25 +195,25 @@ unsafe extern "system" fn settings_wnd_proc(
                 80,
                 26,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(1)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(1)),
                 hinst,
                 None,
             );
             let _ = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(w("BUTTON").as_ptr()),
-                PCWSTR(w("Отмена").as_ptr()),
+                PCWSTR(w("РћС‚РјРµРЅР°").as_ptr()),
                 WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | BS_PUSHBUTTON.0),
                 340,
                 250,
                 80,
                 26,
                 hwnd,
-                Some(windows::Win32::Foundation::HMENU(2)),
+                Some(windows::Win32::UI::WindowsAndMessaging::HMENU(2)),
                 hinst,
                 None,
             );
-            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
+            let ptr = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
                 let dlg = &mut *ptr;
                 let _ = SetDlgItemTextW(hwnd, 1001, &w(&dlg.cfg.hotkey.key));
@@ -252,7 +252,7 @@ unsafe extern "system" fn settings_wnd_proc(
             let id = (wparam.0 & 0xFFFF) as i32;
             let code = (wparam.0 >> 16) as u32;
             if code == BN_CLICKED.0 {
-                let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
+                let ptr = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
                 if !ptr.is_null() {
                     let dlg = &mut *ptr;
                     match id {
@@ -282,7 +282,7 @@ unsafe extern "system" fn settings_wnd_proc(
             LRESULT(0)
         }
         WM_KEYDOWN => {
-            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
+            let ptr = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
                 let dlg = &mut *ptr;
                 if dlg.capturing {
@@ -318,3 +318,5 @@ fn key_name(vk: u32) -> String {
 fn w(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
+
+

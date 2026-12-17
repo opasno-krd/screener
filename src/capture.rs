@@ -1,4 +1,4 @@
-use crate::gdi::{HBitmapGuard, MemDc, ScreenDc};
+﻿use crate::gdi::{HBitmapGuard, MemDc, ScreenDc};
 use chrono::Local;
 use image::{ImageBuffer, RgbaImage};
 use std::fs;
@@ -98,3 +98,4 @@ pub fn save_raw_png(buf: &[u8], w: u32, h: u32) -> Option<PathBuf> {
     let _ = f.flush();
     Some(path)
 }
+

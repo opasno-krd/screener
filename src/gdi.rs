@@ -1,4 +1,4 @@
-use std::ops::Deref;
+﻿use std::ops::Deref;
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreatePen, CreateSolidBrush, DeleteDC, DeleteObject, GetDC, ReleaseDC,
@@ -126,3 +126,4 @@ impl Deref for HBrushGuard {
     type Target = HBRUSH;
     fn deref(&self) -> &Self::Target { &self.0 }
 }
+

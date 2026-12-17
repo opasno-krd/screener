@@ -1,4 +1,4 @@
-use std::io::Write;
+﻿use std::io::Write;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GHND};
@@ -56,3 +56,4 @@ pub fn write_png(path: &std::path::Path, buf: &[u8], w: u32, h: u32) -> std::io:
     let _ = enc.write_image(&img.as_raw(), w, h, image::ExtendedColorType::Rgba8);
     f.flush()
 }
+
