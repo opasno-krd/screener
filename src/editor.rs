@@ -46,6 +46,7 @@ pub struct Editor {
     pub width: i32,
     pub pixel_cell: i32,
     pub btn_rects: Vec<(i32, i32, i32, i32, ToolAction)>,
+    pub current_points: Vec<(i32, i32)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -289,19 +290,18 @@ impl Editor {
                         let oldp = SelectObject(hdc, pen.0.into());
                         MoveToEx(hdc, *x1, *y1, None);
                         LineTo(hdc, *x2, *y2);
-                        let dx = x2 - x1;
-                        let dy = y2 - y1;
-                        let len = ((dx * dx + dy * dy) as f64).sqrt() as i32;
-                        if len > 0 {
-                            let nx = dx * 10 / len;
-                            let ny = dy * 10 / len;
-                            let px = -ny;
-                            let py = nx;
-                            MoveToEx(hdc, *x2, *y2, None);
-                            LineTo(hdc, x2 - nx + px, y2 - ny + py);
-                            MoveToEx(hdc, *x2, *y2, None);
-                            LineTo(hdc, x2 - nx - px, y2 - ny - py);
-                        }
+                        let angle = ((*y2 - *y1) as f32).atan2((*x2 - *x1) as f32);
+                        let tip_len = 14.0f32;
+                        let a1 = angle + 2.65f32;
+                        let a2 = angle - 2.65f32;
+                        let p1x = *x2 as f32 + tip_len * a1.cos();
+                        let p1y = *y2 as f32 + tip_len * a1.sin();
+                        let p2x = *x2 as f32 + tip_len * a2.cos();
+                        let p2y = *y2 as f32 + tip_len * a2.sin();
+                        MoveToEx(hdc, *x2, *y2, None);
+                        LineTo(hdc, p1x as i32, p1y as i32);
+                        MoveToEx(hdc, *x2, *y2, None);
+                        LineTo(hdc, p2x as i32, p2y as i32);
                         let _ = SelectObject(hdc, oldp);
                     }
                 }
@@ -470,24 +470,43 @@ unsafe extern "system" fn edit_wnd_proc(
                     ed.drawing = true;
                     ed.start = (x, y);
                     ed.cur = (x, y);
+                    ed.current_points.clear();
+                    ed.current_points.push((x, y));
                     let _ = unsafe { SetCapture(hwnd) };
                     let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                 }
                 WM_MOUSEMOVE => {
                     if ed.drawing {
                         ed.cur = (x, y);
+                        if ed.tool == Tool::Pen {
+                            ed.current_points.push((x, y));
+                        }
                         let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                     }
                 }
                 WM_LBUTTONUP => {
                     if ed.drawing {
-                        ed.drawing = false;
-                        let _ = unsafe { ReleaseCapture() };
-                        if let Some(shape) = ed.current_shape() {
+                        if ed.tool == Tool::Pen && !ed.current_points.is_empty() {
+                            let pts: Vec<(i32, i32)> = ed.current_points.clone();
+                            let first = pts[0];
+                            let last = pts[pts.len() - 1];
+                            ed.push();
+                            if pts.len() == 1 {
+                                ed.shapes.push(Shape::Line { x1: first.0, y1: first.1, x2: first.0, y2: first.1, color: ed.color, width: ed.width });
+                            } else {
+                                for i in 0..(pts.len() - 1) {
+                                    ed.shapes.push(Shape::Line { x1: pts[i].0, y1: pts[i].1, x2: pts[i + 1].0, y2: pts[i + 1].1, color: ed.color, width: ed.width });
+                                }
+                            }
+                            let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+                        } else if let Some(shape) = ed.current_shape() {
                             ed.push();
                             ed.shapes.push(shape);
+                            let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                         }
-                        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+                        ed.drawing = false;
+                        ed.current_points.clear();
+                        let _ = unsafe { ReleaseCapture() };
                     }
                 }
                 _ => {}
