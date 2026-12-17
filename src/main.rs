@@ -425,22 +425,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 break;
                                             }
                                         }
-                            let _ = TranslateMessage(&em);
-                            let _ = DispatchMessageW(&em);
+                                        let _ = TranslateMessage(&em);
+                                        let _ = DispatchMessageW(&em);
+                                    }
+                                }
+                            }
+                            unsafe {
+                                let ptr = GetWindowLongPtrW_(editor_hwnd, GWLP_USERDATA) as *mut editor::Editor;
+                                if ptr.is_null() {
+                                    break;
+                                }
+                            }
                         }
-                    }
-                    unsafe {
-                        let ptr = GetWindowLongPtrW_(editor_hwnd, GWLP_USERDATA) as *mut editor::Editor;
-                        if ptr.is_null() {
-                            break;
+                        unsafe {
+                            let _ = ShowWindow(hwnd, SW_HIDE);
                         }
                     }
                 }
-                unsafe {
-                    let _ = ShowWindow(hwnd, SW_HIDE);
-                }
-            }
-        }
                 Ok(Msg::OpenEditor(None)) => {
                     unsafe {
                         let _ = ShowWindow(hwnd, SW_HIDE);
