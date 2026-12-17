@@ -71,8 +71,11 @@ impl SettingsDlg {
     pub fn apply(&mut self) {
         let mut buf = [0u16; 64];
         unsafe {
-            let _ = GetDlgItemTextW(self.hwnd, 1001, &mut buf);
-            let key = String::from_utf16_lossy(&buf).trim().to_string();
+            let len = GetDlgItemTextW(self.hwnd, 1001, &mut buf);
+            let key = String::from_utf16_lossy(&buf[..len as usize])
+                .trim_end_matches('\0')
+                .trim()
+                .to_string();
             if !key.is_empty() {
                 self.cfg.hotkey.key = key;
             }

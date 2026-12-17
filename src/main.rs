@@ -37,12 +37,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
     GetSystemMetrics, GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
     MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    TranslateMessage, WM_ERASEBKGND, WM_LBUTTONDBLCLK,
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
-    IDI_APPLICATION, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN,
+    IDI_APPLICATION, LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY,
-    WM_KEYDOWN, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT,
-    WM_QUIT, WM_RBUTTONDOWN, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_TOPMOST, WS_POPUP,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -53,6 +54,9 @@ struct State {
     selecting: bool,
     start: Option<(i32, i32)>,
     cur: Option<(i32, i32)>,
+    screen_buf: Vec<u8>,
+    screen_w: i32,
+    screen_h: i32,
     hotkey: HotKey,
     tx: Sender<Msg>,
     cfg: Config,
@@ -116,17 +120,20 @@ unsafe extern "system" fn overlay_wnd_proc(
             PostQuitMessage(0);
             LRESULT(0)
         }
+        WM_ERASEBKGND => {
+            LRESULT(1)
+        }
         WM_KEYDOWN => {
             if wparam.0 == VK_ESCAPE.0 as usize {
-            let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
-            if !state_ptr.is_null() {
-                let state = unsafe { &mut *state_ptr };
-                state.selecting = false;
-                state.start = None;
-                state.cur = None;
-                let _ = ReleaseCapture();
-                let _ = state.tx.send(Msg::Save(None));
-            }
+                let state_ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State };
+                if !state_ptr.is_null() {
+                    let state = unsafe { &mut *state_ptr };
+                    state.selecting = false;
+                    state.start = None;
+                    state.cur = None;
+                    let _ = ReleaseCapture();
+                    let _ = state.tx.send(Msg::Save(None));
+                }
                 LRESULT(0)
             } else {
                 DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -134,30 +141,46 @@ unsafe extern "system" fn overlay_wnd_proc(
         }
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
-            let hdc = windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut ps);
+            let hdc = unsafe { windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut ps) };
             let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
             if !state_ptr.is_null() {
-                let state = &*state_ptr;
-                if state.selecting {
-                    if let (Some(s), Some(e)) = (state.start, state.cur) {
-                        let x = s.0.min(e.0);
-                        let y = s.1.min(e.1);
-                        let ww = (e.0 - s.0).abs();
-                        let hh = (e.1 - s.1).abs();
-                        if ww >= 5 && hh >= 5 {
-                            let pen = windows::Win32::Graphics::Gdi::CreatePen(
-                                windows::Win32::Graphics::Gdi::PEN_STYLE(0),
-                                2,
-                                COLORREF(0x0000FF),
-                            );
-                            let old = windows::Win32::Graphics::Gdi::SelectObject(hdc, pen.into());
-                            let brush = GetStockObject(GET_STOCK_OBJECT_FLAGS(5));
-                            let _ = windows::Win32::Graphics::Gdi::SelectObject(hdc, brush);
-                            windows::Win32::Graphics::Gdi::Rectangle(hdc, x, y, x + ww, y + hh);
-                            let _ = windows::Win32::Graphics::Gdi::SelectObject(hdc, old);
-                            let _ = windows::Win32::Graphics::Gdi::DeleteObject(pen.into());
-                            let txt = format!("{} x {}", ww, hh);
-                            let _ = windows::Win32::Graphics::Gdi::TextOutA(hdc, x + 4, y - 18, txt.as_bytes());
+                let state = unsafe { &*state_ptr };
+                let mem = MemDc::new();
+                if let Some(mem) = mem {
+                    let bmp = unsafe { CreateCompatibleBitmap(hdc, state.screen_w, state.screen_h) };
+                    if !bmp.is_invalid() {
+                        let _bmp = HBitmapGuard(bmp);
+                        unsafe {
+                            let old = SelectObject(*mem, bmp.into());
+                            if !state.screen_buf.is_empty() && state.screen_w > 0 && state.screen_h > 0 {
+                                let mut bmi = BITMAPINFO::default();
+                                bmi.bmiHeader.biSize = std::mem::size_of::<windows::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
+                                bmi.bmiHeader.biWidth = state.screen_w;
+                                bmi.bmiHeader.biHeight = -state.screen_h;
+                                bmi.bmiHeader.biPlanes = 1;
+                                bmi.bmiHeader.biBitCount = 32;
+                                bmi.bmiHeader.biCompression = 0;
+                                let _ = SetDIBitsToDevice(*mem, 0, 0, state.screen_w as u32, state.screen_h as u32, 0, 0, 0, state.screen_h as u32, state.screen_buf.as_ptr() as *const _, &bmi, DIB_RGB_COLORS);
+                            }
+                            if state.selecting {
+                                if let (Some(s), Some(e)) = (state.start, state.cur) {
+                                    let x = s.0.min(e.0);
+                                    let y = s.1.min(e.1);
+                                    let ww = (e.0 - s.0).abs();
+                                    let hh = (e.1 - s.1).abs();
+                                    if ww >= 5 && hh >= 5 {
+                                        let pen = CreatePen(PEN_STYLE(0), 2, COLORREF(0x0000FF));
+                                        let oldp = SelectObject(*mem, pen.into());
+                                        let brush = GetStockObject(GET_STOCK_OBJECT_FLAGS(5));
+                                        let _ = SelectObject(*mem, brush);
+                                        Rectangle(*mem, x, y, x + ww, y + hh);
+                                        let _ = SelectObject(*mem, oldp);
+                                        let _ = DeleteObject(pen.into());
+                                    }
+                                }
+                            }
+                            let _ = BitBlt(hdc, 0, 0, state.screen_w, state.screen_h, Some(*mem), 0, 0, SRCCOPY);
+                            let _ = SelectObject(*mem, old);
                         }
                     }
                 }
@@ -268,7 +291,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         lpfnWndProc: Some(overlay_wnd_proc),
         hInstance: hinstance.into(),
         hCursor: unsafe { LoadCursorW(None, IDC_ARROW)? },
-        hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(5 as *mut _),
+        hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(std::ptr::null_mut()),
         lpszClassName: windows::core::PCWSTR(class_name.as_ptr()),
         ..Default::default()
     };
@@ -298,6 +321,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         selecting: false,
         start: None,
         cur: None,
+        screen_buf: Vec::new(),
+        screen_w: 0,
+        screen_h: 0,
         hotkey: hotkey.clone(),
         tx: tx.clone(),
         cfg: cfg.clone(),
@@ -365,7 +391,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             match rx.try_recv() {
                 Ok(Msg::Capture) => {
                     let (left, top, cx, cy) = capture::virtual_screen_rect();
-                    let _full = capture::capture_region(capture::Selection { x: left, y: top, w: cx, h: cy });
+                    let full = capture::capture_region(capture::Selection { x: left, y: top, w: cx, h: cy }).unwrap_or_default();
+                    {
+                        let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+                        if !state_ptr.is_null() {
+                            let state = &mut *state_ptr;
+                            state.screen_buf = full;
+                            state.screen_w = cx;
+                            state.screen_h = cy;
+                        }
+                    }
                     unsafe {
                         let _ = SetWindowPos(
                             hwnd,
@@ -386,17 +421,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         unsafe {
                             let _ = ShowWindow(hwnd, SW_HIDE);
                             let _ = UpdateWindow(hwnd);
-                            let _ = InvalidateRect(Some(hwnd), None, true);
+                            let _ = InvalidateRect(Some(hwnd), None, false);
                         }
-                        if let Some(buf) = capture::capture_region(s) {
-                            if cfg.autosave {
-                                let _ = save_raw_png(&buf, s.w as u32, s.h as u32);
+                        let mut rgb: Vec<u8> = Vec::new();
+                        unsafe {
+                            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+                            if !state_ptr.is_null() {
+                                let st = &mut *state_ptr;
+                                if s.x >= 0 && s.y >= 0 && s.w > 0 && s.h > 0
+                                    && (s.x + s.w) <= st.screen_w && (s.y + s.h) <= st.screen_h
+                                {
+                                    let row = st.screen_w as usize * 4;
+                                    let sx = s.x as usize * 4;
+                                    let mut out = Vec::with_capacity((s.w * s.h * 4) as usize);
+                                    for row_i in 0..s.h {
+                                        let src_off = (s.y as usize + row_i as usize) * row + sx;
+                                        let dst_off = row_i as usize * (s.w as usize * 4);
+                                        if src_off + (s.w as usize * 4) <= st.screen_buf.len() {
+                                            out.resize((row_i as usize + 1) * (s.w as usize * 4), 0);
+                                            out[dst_off..dst_off + (s.w as usize * 4)]
+                                                .copy_from_slice(&st.screen_buf[src_off..src_off + (s.w as usize * 4)]);
+                                        }
+                                    }
+                                    rgb = bgra_to_rgba(&out);
+                                }
                             }
-                            let rgb = bgra_to_rgba(&buf);
+                        }
+                        if !rgb.is_empty() {
+                            if cfg.autosave {
+                                let _ = save_raw_png(&rgb, s.w as u32, s.h as u32);
+                            }
                             if cfg.mode == "editor" {
                                 let _ = tx.send(Msg::OpenEditor(Some((rgb, s.w, s.h, s.x, s.y))));
                             } else {
-                                let _ = copy_dib(hwnd, &buf, s.w as u32, s.h as u32);
+                                let _ = copy_dib(hwnd, &rgb, s.w as u32, s.h as u32);
                             }
                         }
                     } else {
