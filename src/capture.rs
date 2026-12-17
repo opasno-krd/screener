@@ -80,6 +80,10 @@ pub fn bgra_to_rgba(buf: &[u8]) -> Vec<u8> {
     out
 }
 
+pub fn rgba_to_bgra(buf: &[u8]) -> Vec<u8> {
+    bgra_to_rgba(buf)
+}
+
 pub fn captures_dir() -> PathBuf {
     let mut p = std::env::current_exe().unwrap_or_default();
     p.pop();

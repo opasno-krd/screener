@@ -100,7 +100,7 @@ impl Editor {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 windows::core::PCWSTR(class.as_ptr()),
-                windows::core::PCWSTR(w("РЎРєСЂРёРЅС€РѕС‚ вЂ” СЂРµРґР°РєС‚РѕСЂ").as_ptr()),
+                windows::core::PCWSTR(w("Скриншот — редактор").as_ptr()),
                 WINDOW_STYLE(
                     WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_BORDER.0,
                 ),
@@ -150,11 +150,12 @@ impl Editor {
             ("Save", ToolAction::Save),
             ("Close", ToolAction::Close),
         ];
+        let toolbar_h = BTN_H + 8;
         let mut x = 4;
         self.btn_rects = labels
             .iter()
             .map(|(_l, a)| {
-                let r = (x, self.h + 2, BTN_W, BTN_H - 4, *a);
+                let r = (x, self.h + 4, BTN_W, toolbar_h - 6, *a);
                 x += BTN_W + 4;
                 r
             })
@@ -177,14 +178,27 @@ impl Editor {
 
     pub fn action(&mut self, a: ToolAction) {
         match a {
-            ToolAction::Pen => self.tool = Tool::Pen,
-            ToolAction::Arrow => self.tool = Tool::Arrow,
-            ToolAction::Rect => self.tool = Tool::Rect,
-            ToolAction::Pixelate => self.tool = Tool::Pixelate,
+            ToolAction::Pen => {
+                self.tool = Tool::Pen;
+                let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+            }
+            ToolAction::Arrow => {
+                self.tool = Tool::Arrow;
+                let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+            }
+            ToolAction::Rect => {
+                self.tool = Tool::Rect;
+                let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+            }
+            ToolAction::Pixelate => {
+                self.tool = Tool::Pixelate;
+                let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+            }
             ToolAction::Undo => self.undo(),
             ToolAction::Copy => {
                 let out = self.finalize();
                 let _ = crate::clipboard::copy_dib(self.hwnd, &out, self.w as u32, self.h as u32);
+                let _ = unsafe { DestroyWindow(self.hwnd) };
             }
             ToolAction::Save => {
                 let out = self.finalize();
@@ -219,7 +233,8 @@ impl Editor {
             bmi.bmiHeader.biPlanes = 1;
             bmi.bmiHeader.biBitCount = 32;
             bmi.bmiHeader.biCompression = 0;
-            let _ = SetDIBitsToDevice(*mem, 0, 0, self.w as u32, self.h as u32, 0, 0, 0, self.h as u32, self.buf.as_ptr() as *const _, &bmi, DIB_RGB_COLORS);
+            let bgra = crate::capture::rgba_to_bgra(&self.buf);
+            let _ = SetDIBitsToDevice(*mem, 0, 0, self.w as u32, self.h as u32, 0, 0, 0, self.h as u32, bgra.as_ptr() as *const _, &bmi, DIB_RGB_COLORS);
 
             for s in &self.shapes {
                 self.draw_shape(*mem, s);
@@ -340,9 +355,10 @@ impl Editor {
 
     fn draw_toolbar(&self, hdc: windows::Win32::Graphics::Gdi::HDC) {
         unsafe {
+            let toolbar_h = BTN_H + 8;
             if let Some(b) = HBrushGuard::solid(COLORREF(0x00202020)) {
                 let old = SelectObject(hdc, b.0.into());
-                Rectangle(hdc, 0, self.h, self.w, self.h + BTN_H);
+                Rectangle(hdc, 0, self.h, self.w, self.h + toolbar_h);
                 let _ = SelectObject(hdc, old);
             }
             for (bx, by, bw, bh, action) in &self.btn_rects {
@@ -374,7 +390,7 @@ impl Editor {
     }
 
     pub fn finalize(&self) -> Vec<u8> {
-        let mut out = self.buf.clone();
+        let mut bgra = Vec::new();
         unsafe {
             let hdc = GetDC(Some(self.hwnd));
             if !hdc.is_invalid() {
@@ -391,14 +407,15 @@ impl Editor {
                         bmi.bmiHeader.biPlanes = 1;
                         bmi.bmiHeader.biBitCount = 32;
                         bmi.bmiHeader.biCompression = 0;
-                        let _ = GetDIBits(hdc, bmp, 0, self.h as u32, Some(out.as_mut_ptr() as *mut _), &mut bmi, DIB_RGB_COLORS);
+                        bgra.resize((self.w * self.h * 4) as usize, 0);
+                        let _ = GetDIBits(hdc, bmp, 0, self.h as u32, Some(bgra.as_mut_ptr() as *mut _), &mut bmi, DIB_RGB_COLORS);
                         let _ = SelectObject(*mem, old);
                     }
                 }
                 let _ = ReleaseDC(Some(self.hwnd), hdc);
             }
         }
-        out
+        crate::capture::bgra_to_rgba(&bgra)
     }
 }
 
@@ -431,11 +448,11 @@ unsafe extern "system" fn edit_wnd_proc(
             LRESULT(0)
         }
         WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP => {
-            let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor;
+            let ptr = unsafe { GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor };
             if ptr.is_null() {
                 return DefWindowProcW(hwnd, msg, wparam, lparam);
             }
-            let ed = &mut *ptr;
+            let ed = unsafe { &mut *ptr };
             let x = (lparam.0 & 0xFFFF) as i32;
             let y = ((lparam.0 >> 16) & 0xFFFF) as i32;
             match msg {
@@ -444,7 +461,7 @@ unsafe extern "system" fn edit_wnd_proc(
                         for (bx, by, bw, bh, action) in &ed.btn_rects {
                             if x >= *bx && x <= *bx + *bw && y >= *by && y <= *by + *bh {
                                 ed.action(*action);
-                                let _ = InvalidateRect(Some(hwnd), None, false);
+                                let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                                 return LRESULT(0);
                             }
                         }
@@ -453,23 +470,24 @@ unsafe extern "system" fn edit_wnd_proc(
                     ed.drawing = true;
                     ed.start = (x, y);
                     ed.cur = (x, y);
-                    let _ = SetCapture(hwnd);
+                    let _ = unsafe { SetCapture(hwnd) };
+                    let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                 }
                 WM_MOUSEMOVE => {
                     if ed.drawing {
                         ed.cur = (x, y);
-                        let _ = InvalidateRect(Some(hwnd), None, false);
+                        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                     }
                 }
                 WM_LBUTTONUP => {
                     if ed.drawing {
                         ed.drawing = false;
-                        let _ = ReleaseCapture();
+                        let _ = unsafe { ReleaseCapture() };
                         if let Some(shape) = ed.current_shape() {
                             ed.push();
                             ed.shapes.push(shape);
                         }
-                        let _ = InvalidateRect(Some(hwnd), None, false);
+                        let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                     }
                 }
                 _ => {}

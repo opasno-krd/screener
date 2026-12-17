@@ -426,40 +426,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let _ = UpdateWindow(hwnd);
                             let _ = InvalidateRect(Some(hwnd), None, false);
                         }
-                        let mut rgb: Vec<u8> = Vec::new();
-                        unsafe {
-                            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
-                            if !state_ptr.is_null() {
-                                let st = &mut *state_ptr;
-                                if s.x >= 0 && s.y >= 0 && s.w > 0 && s.h > 0
-                                    && (s.x + s.w) <= st.screen_w && (s.y + s.h) <= st.screen_h
-                                {
-                                    let row = st.screen_w as usize * 4;
-                                    let sx = s.x as usize * 4;
-                                    let mut out = Vec::with_capacity((s.w * s.h * 4) as usize);
-                                    for row_i in 0..s.h {
-                                        let src_off = (s.y as usize + row_i as usize) * row + sx;
-                                        let dst_off = row_i as usize * (s.w as usize * 4);
-                                        if src_off + (s.w as usize * 4) <= st.screen_buf.len() {
-                                            out.resize((row_i as usize + 1) * (s.w as usize * 4), 0);
-                                            out[dst_off..dst_off + (s.w as usize * 4)]
-                                                .copy_from_slice(&st.screen_buf[src_off..src_off + (s.w as usize * 4)]);
-                                        }
+                    let mut rgb: Vec<u8> = Vec::new();
+                    unsafe {
+                        let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+                        if !state_ptr.is_null() {
+                            let st = &mut *state_ptr;
+                            if s.x >= 0 && s.y >= 0 && s.w > 0 && s.h > 0
+                                && (s.x + s.w) <= st.screen_w && (s.y + s.h) <= st.screen_h
+                            {
+                                let row = st.screen_w as usize * 4;
+                                let sx = s.x as usize * 4;
+                                let mut out = Vec::with_capacity((s.w * s.h * 4) as usize);
+                                for row_i in 0..s.h {
+                                    let src_off = (s.y as usize + row_i as usize) * row + sx;
+                                    let dst_off = row_i as usize * (s.w as usize * 4);
+                                    if src_off + (s.w as usize * 4) <= st.screen_buf.len() {
+                                        out.resize((row_i as usize + 1) * (s.w as usize * 4), 0);
+                                        out[dst_off..dst_off + (s.w as usize * 4)]
+                                            .copy_from_slice(&st.screen_buf[src_off..src_off + (s.w as usize * 4)]);
                                     }
-                                    rgb = bgra_to_rgba(&out);
                                 }
+                                rgb = bgra_to_rgba(&out);
                             }
                         }
-                        if !rgb.is_empty() {
-                            if cfg.autosave {
-                                let _ = save_raw_png(&rgb, s.w as u32, s.h as u32);
-                            }
-                            if cfg.mode == "editor" {
-                                let _ = tx.send(Msg::OpenEditor(Some((rgb, s.w, s.h, s.x, s.y))));
-                            } else {
-                                let _ = copy_dib(hwnd, &rgb, s.w as u32, s.h as u32);
-                            }
+                    }
+                    if !rgb.is_empty() {
+                        if cfg.autosave {
+                            let _ = save_raw_png(&rgb, s.w as u32, s.h as u32);
                         }
+                        if cfg.mode == "editor" {
+                            let _ = tx.send(Msg::OpenEditor(Some((rgb, s.w, s.h, s.x, s.y))));
+                        } else {
+                            let _ = copy_dib(hwnd, &rgb, s.w as u32, s.h as u32);
+                        }
+                    }
                     } else {
                         unsafe {
                             let _ = ShowWindow(hwnd, SW_HIDE);
