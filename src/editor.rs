@@ -130,6 +130,7 @@ impl Editor {
                 width: 2,
                 pixel_cell: 8,
                 btn_rects: Vec::new(),
+                current_points: Vec::new(),
             });
             editor.build_buttons();
             editor.undo.push_back(editor.shapes.clone());

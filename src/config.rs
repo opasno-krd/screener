@@ -49,12 +49,13 @@ pub fn load() -> Config {
         {
             let mut buf = [0u16; 128];
             let mut len = (buf.len() * 2) as u32;
-            let mut typ = 0u32;
-            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("hotkey_mod").as_ptr()), Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ == 4 {
+            let mut typ = windows::Win32::System::Registry::REG_VALUE_TYPE::default();
+            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("hotkey_mod").as_ptr()), None, Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ.0 == 4 {
                 cfg.hotkey.modifiers = (buf[0] as u32).max(1);
             }
             len = (buf.len() * 2) as u32;
-            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("hotkey_key").as_ptr()), Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ == 1 {
+            typ = windows::Win32::System::Registry::REG_VALUE_TYPE::default();
+            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("hotkey_key").as_ptr()), None, Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ.0 == 1 {
                 let n = (len as usize / 2).min(buf.len() - 1);
                 let s = String::from_utf16_lossy(&buf[..n]).trim_end_matches('\0').to_string();
                 if !s.is_empty() {
@@ -62,7 +63,8 @@ pub fn load() -> Config {
                 }
             }
             len = (buf.len() * 2) as u32;
-            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("mode").as_ptr()), Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ == 1 {
+            typ = windows::Win32::System::Registry::REG_VALUE_TYPE::default();
+            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("mode").as_ptr()), None, Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ.0 == 1 {
                 let n = (len as usize / 2).min(buf.len() - 1);
                 let s = String::from_utf16_lossy(&buf[..n]).trim_end_matches('\0').to_string();
                 if s == "silent" || s == "editor" {
@@ -70,11 +72,13 @@ pub fn load() -> Config {
                 }
             }
             len = (buf.len() * 2) as u32;
-            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("autosave").as_ptr()), Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ == 4 {
+            typ = windows::Win32::System::Registry::REG_VALUE_TYPE::default();
+            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("autosave").as_ptr()), None, Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ.0 == 4 {
                 cfg.autosave = buf[0] as u32 != 0;
             }
             len = (buf.len() * 2) as u32;
-            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("autorun").as_ptr()), Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ == 4 {
+            typ = windows::Win32::System::Registry::REG_VALUE_TYPE::default();
+            if RegQueryValueExW(hkey, windows::core::PCWSTR(w("autorun").as_ptr()), None, Some(&mut typ), Some(buf.as_mut_ptr() as *mut u8), Some(&mut len)).is_ok() && typ.0 == 4 {
                 cfg.autorun = buf[0] as u32 != 0;
             }
             let _ = RegCloseKey(hkey);
