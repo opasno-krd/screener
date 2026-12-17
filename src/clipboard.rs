@@ -1,4 +1,4 @@
-﻿use std::io::Write;
+use std::io::Write;
 use windows::Win32::Foundation::{HANDLE, HWND};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
@@ -9,13 +9,16 @@ use windows::Win32::Graphics::Gdi::BITMAPINFOHEADER;
 
 pub fn copy_dib(hwnd: HWND, buf: &[u8], w: u32, h: u32) -> bool {
     unsafe {
-        if OpenClipboard(hwnd).is_ok() {
+        if OpenClipboard(Some(hwnd)).is_ok() {
             let _ = EmptyClipboard();
             let header_size = std::mem::size_of::<BITMAPINFOHEADER>();
             let pixels = (w * h * 4) as usize;
             let total = header_size + pixels;
-            let hglobal = GlobalAlloc(GHND, total).ok()?;
-            let ptr = GlobalLock(hglobal);
+            let Ok(hglobal) = GlobalAlloc(GHND, total) else {
+                let _ = CloseClipboard();
+                return false;
+            };
+            let ptr = GlobalLock(hglobal) as *mut u8;
             if !ptr.is_null() {
                 let bmih = BITMAPINFOHEADER {
                     biSize: header_size as u32,
@@ -57,4 +60,3 @@ pub fn write_png(path: &std::path::Path, buf: &[u8], w: u32, h: u32) -> std::io:
     let _ = enc.write_image(&img.as_raw(), w, h, image::ExtendedColorType::Rgba8);
     f.flush()
 }
-

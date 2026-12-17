@@ -5,15 +5,16 @@ use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreatePen, DeleteObject, EndPaint, GetDC, GetDIBits,
     GetStockObject, LineTo, MoveToEx, Rectangle, ReleaseDC, SelectObject, SetDIBitsToDevice,
     BITMAPINFO, DIB_RGB_COLORS, HGDIOBJ, NULL_BRUSH, PEN_STYLE, PS_SOLID, SRCCOPY,
+    UpdateWindow, InvalidateRect, PAINTSTRUCT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetCursorPos, GetMessageW,
-    GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW, LoadIconW, PostQuitMessage, RegisterClassExW, SetWindowLongPtrW,
-    ShowWindow, TranslateMessage, UpdateWindow, InvalidateRect,
+    GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW, LoadIconW, PostQuitMessage,
+    RegisterClassExW, SetWindowLongPtrW, ShowWindow, TranslateMessage,
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, MSG,
-    PAINTSTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WM_DESTROY, WM_KEYDOWN,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WM_DESTROY, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WS_BORDER,
     WS_CHILD, WS_POPUP, WS_VISIBLE, WINDOW_EX_STYLE, WINDOW_STYLE,
 };

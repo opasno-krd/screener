@@ -1,14 +1,16 @@
-﻿use crate::gdi::{HBitmapGuard, MemDc, ScreenDc};
+use crate::gdi::{HBitmapGuard, MemDc, ScreenDc};
 use chrono::Local;
 use image::{ImageBuffer, RgbaImage};
+use image::ImageEncoder;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, GetDIBits, GetDC, ReleaseDC, SelectObject, BITMAPINFO,
     DIB_RGB_COLORS, SRCCOPY,
 };
-use windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SYSTEM_METRICS_INDEX};
 
 #[derive(Clone, Copy)]
 pub struct Selection {
@@ -31,10 +33,10 @@ pub fn normalize(x1: i32, y1: i32, x2: i32, y2: i32) -> Option<Selection> {
 
 pub fn virtual_screen_rect() -> (i32, i32, i32, i32) {
     unsafe {
-        let left = GetSystemMetrics(76);
-        let top = GetSystemMetrics(77);
-        let cx = GetSystemMetrics(78);
-        let cy = GetSystemMetrics(79);
+        let left = GetSystemMetrics(SYSTEM_METRICS_INDEX(76));
+        let top = GetSystemMetrics(SYSTEM_METRICS_INDEX(77));
+        let cx = GetSystemMetrics(SYSTEM_METRICS_INDEX(78));
+        let cy = GetSystemMetrics(SYSTEM_METRICS_INDEX(79));
         (left, top, cx, cy)
     }
 }
@@ -49,7 +51,7 @@ pub fn capture_region(sel: Selection) -> Option<Vec<u8>> {
         }
         let _bmp = HBitmapGuard(hbmp);
         let old = SelectObject(*mem, hbmp.into());
-        let ok = BitBlt(*mem, 0, 0, sel.w, sel.h, *screen, sel.x, sel.y, SRCCOPY);
+        let ok = BitBlt(*mem, 0, 0, sel.w, sel.h, Some(*screen), sel.x, sel.y, SRCCOPY);
         let mut buf: Vec<u8> = Vec::new();
         if ok.is_ok() {
             let mut bmi = BITMAPINFO::default();
@@ -60,7 +62,15 @@ pub fn capture_region(sel: Selection) -> Option<Vec<u8>> {
             bmi.bmiHeader.biBitCount = 32;
             bmi.bmiHeader.biCompression = 0;
             buf.resize((sel.w * sel.h * 4) as usize, 0);
-            let got = GetDIBits(*screen, hbmp, 0, sel.h as u32, buf.as_mut_ptr() as *mut _, &mut bmi, DIB_RGB_COLORS);
+            let got = GetDIBits(
+                *screen,
+                hbmp,
+                0,
+                sel.h as u32,
+                Some(buf.as_mut_ptr() as *mut _),
+                &mut bmi,
+                DIB_RGB_COLORS,
+            );
             if got == 0 {
                 buf.clear();
             }
@@ -98,4 +108,3 @@ pub fn save_raw_png(buf: &[u8], w: u32, h: u32) -> Option<PathBuf> {
     let _ = f.flush();
     Some(path)
 }
-

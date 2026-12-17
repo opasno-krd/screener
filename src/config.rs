@@ -1,4 +1,4 @@
-﻿use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
@@ -68,9 +68,9 @@ pub fn set_autorun(enable: bool) {
         if RegCreateKeyExW(
             HKEY_CURRENT_USER,
             PCWSTR(path.as_ptr()),
-            0,
+            Some(0),
             None,
-            Some(REG_OPTION_NON_VOLATILE.0),
+            REG_OPTION_NON_VOLATILE,
             KEY_WRITE,
             None,
             &mut hkey,

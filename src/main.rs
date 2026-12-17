@@ -1,4 +1,4 @@
-﻿mod capture;
+mod capture;
 mod clipboard;
 mod config;
 mod editor;
@@ -35,10 +35,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
     MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST,
-    IDC_ARROW, IDI_APPLICATION, LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
+    TranslateMessage, WM_LBUTTONDBLCLK, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA,
+    HWND_TOPMOST, IDC_ARROW, IDI_APPLICATION, LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
     WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
 };
 
@@ -285,7 +285,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             0,
             None,
             None,
-            hinstance,
+            Some(hinstance.into()),
             None,
         )?
     };

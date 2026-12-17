@@ -1,20 +1,22 @@
+use crate::config;
 use crate::config::Config;
 use crate::gdi::HBrushGuard;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, HMENU, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::UpdateWindow;
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{UpdateWindow as GdiUpdateWindow, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetDlgItemTextW, GetDlgItem,
-    GetMessageW, GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW, LoadIconW, RegisterClassExW,
-    SendMessageW, SetDlgItemTextW, SetWindowLongPtrW, ShowWindow, TranslateMessage, UpdateWindow,
+    GetMessageW, GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
+    MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW, SendMessageW,
+    SetDlgItemTextW, SetWindowLongPtrW, ShowWindow, TranslateMessage,
     BM_GETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, CW_USEDEFAULT,
-    GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, MB_OK, SW_SHOW, WM_COMMAND, WM_CREATE, WM_DESTROY,
-    WM_KEYDOWN, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_BORDER,
-    WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
+    GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, MB_OK, SW_SHOW, WM_COMMAND, WM_CREATE,
+    WM_DESTROY, WM_KEYDOWN, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WS_BORDER, WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
 };
 
 const BM_SETCHECK: u32 = 0x00F1;
@@ -112,7 +114,7 @@ unsafe extern "system" fn settings_wnd_proc(
         }
         WM_CREATE => {
             let hinst = GetModuleHandleW(None).unwrap_or_default();
-            let mk = |id: i32, x: i32, y: i32, w: i32, h: i32, text: &str, style: u32, cls: &str| {
+            let mk = |id: i32, x: i32, y: i32, width: i32, h: i32, text: &str, style: u32, cls: &str| {
                 let _ = CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     PCWSTR(w(cls).as_ptr()),
@@ -120,22 +122,22 @@ unsafe extern "system" fn settings_wnd_proc(
                     WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | style),
                     x,
                     y,
-                    w,
+                    width,
                     h,
-                    hwnd,
+                    Some(hwnd),
                     Some(HMENU(id as *mut _)),
-                    hinst,
+                    Some(hinst.into()),
                     None,
                 );
             };
             mk(1000, 12, 12, 140, 18, "Горячая клавиша:", 0, "STATIC");
             mk(1001, 160, 10, 150, 22, "Ctrl+Shift+S", WS_BORDER.0, "EDIT");
-            mk(1002, 12, 44, 180, 22, "Редактор", BS_AUTORADIOBUTTON.0, "BUTTON");
-            mk(1003, 200, 44, 180, 22, "Сразу в буфер", BS_AUTORADIOBUTTON.0, "BUTTON");
-            mk(1004, 12, 78, 220, 22, "Автосохранение raw", BS_AUTOCHECKBOX.0, "BUTTON");
-            mk(1005, 12, 112, 260, 22, "Запускать с Windows", BS_AUTOCHECKBOX.0, "BUTTON");
-            mk(1, 250, 250, 80, 26, "OK", BS_PUSHBUTTON.0, "BUTTON");
-            mk(2, 340, 250, 80, 26, "Отмена", BS_PUSHBUTTON.0, "BUTTON");
+            mk(1002, 12, 44, 180, 22, "Редактор", BS_AUTORADIOBUTTON, "BUTTON");
+            mk(1003, 200, 44, 180, 22, "Сразу в буфер", BS_AUTORADIOBUTTON, "BUTTON");
+            mk(1004, 12, 78, 220, 22, "Автосохранение raw", BS_AUTOCHECKBOX, "BUTTON");
+            mk(1005, 12, 112, 260, 22, "Запускать с Windows", BS_AUTOCHECKBOX, "BUTTON");
+            mk(1, 250, 250, 80, 26, "OK", BS_PUSHBUTTON, "BUTTON");
+            mk(2, 340, 250, 80, 26, "Отмена", BS_PUSHBUTTON, "BUTTON");
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
                 let dlg = &mut *ptr;
