@@ -1,3 +1,4 @@
+#![windows_subsystem = "windows"]
 mod capture;
 mod clipboard;
 mod config;
@@ -20,7 +21,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBuilder};
 use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ, InvalidateRect, PAINTSTRUCT, UpdateWindow,
+    AlphaBlend, BLENDFUNCTION, GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ, InvalidateRect,
+    PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
+    SelectObject, BitBlt, SRCCOPY, CreatePen, PEN_STYLE, PS_SOLID, HDC,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -32,14 +35,14 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
+    GetSystemMetrics, GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
     MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    TranslateMessage, WM_LBUTTONDBLCLK, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA,
-    HWND_TOPMOST, IDC_ARROW, IDI_APPLICATION, LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
+    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
+    IDI_APPLICATION, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -275,7 +278,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let hwnd = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE(WS_EX_LAYERED.0 | WS_EX_TOPMOST.0),
+            WINDOW_EX_STYLE(WS_EX_TOPMOST.0),
             windows::core::PCWSTR(class_name.as_ptr()),
             windows::core::PCWSTR(w("Scr").as_ptr()),
             WINDOW_STYLE(WS_POPUP.0),
@@ -302,7 +305,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(state) as isize) };
 
     unsafe {
-        SetLayeredWindowAttributes(hwnd, COLORREF(COLOR_KEY), 255, LWA_COLORKEY)?;
         let _ = ShowWindow(hwnd, SW_HIDE);
         let _ = UpdateWindow(hwnd);
     }
@@ -315,14 +317,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let id_capture = MenuId::new("capture");
     let id_settings = MenuId::new("settings");
     let id_quit = MenuId::new("quit");
-    let _ = menu.append(&MenuItem::with_id(id_capture.clone(), "РЎРґРµР»Р°С‚СЊ СЃРєСЂРёРЅС€РѕС‚", true, None));
-    let _ = menu.append(&MenuItem::with_id(id_settings.clone(), "РќР°СЃС‚СЂРѕР№РєРё", true, None));
-    let _ = menu.append(&MenuItem::with_id(id_quit.clone(), "Р’С‹С…РѕРґ", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_capture.clone(), "Сделать скриншот", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_settings.clone(), "Настройки", true, None));
+    let _ = menu.append(&MenuItem::with_id(id_quit.clone(), "Выход", true, None));
 
     let _tray = TrayIconBuilder::new()
         .with_icon(icon)
         .with_menu(Box::new(menu))
-        .with_tooltip("РЎРєСЂРёРЅС€РѕС‚РµСЂ")
+        .with_tooltip("Скриншотер")
         .build()?;
 
     let mut msg = MSG::default();
@@ -363,6 +365,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             match rx.try_recv() {
                 Ok(Msg::Capture) => {
                     let (left, top, cx, cy) = capture::virtual_screen_rect();
+                    let _full = capture::capture_region(capture::Selection { x: left, y: top, w: cx, h: cy });
                     unsafe {
                         let _ = SetWindowPos(
                             hwnd,

@@ -11,12 +11,13 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetCursorPos, GetMessageW,
-    GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW, LoadIconW, PostQuitMessage,
-    RegisterClassExW, SetWindowLongPtrW, ShowWindow, TranslateMessage,
+    GetSystemMetrics, GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW, LoadIconW,
+    PostQuitMessage, RegisterClassExW, SetWindowLongPtrW, ShowWindow, TranslateMessage,
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, MSG,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WM_DESTROY, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WS_BORDER,
-    WS_CHILD, WS_POPUP, WS_VISIBLE, WINDOW_EX_STYLE, WINDOW_STYLE,
+    SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOW, WM_DESTROY,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_PAINT,
+    WNDCLASSEXW, WS_BORDER, WS_CAPTION, WS_CHILD, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_POPUP,
+    WS_SYSMENU, WS_VISIBLE, WINDOW_EX_STYLE, WINDOW_STYLE,
 };
 
 const BTN_H: i32 = 26;
@@ -77,6 +78,13 @@ impl Editor {
         unsafe {
             let class = w("ScrEdit");
             let hinst: HINSTANCE = GetModuleHandleW(None).ok()?.into();
+            let sw = GetSystemMetrics(SM_CXSCREEN);
+            let sh = GetSystemMetrics(SM_CYSCREEN);
+            let toolbar_h = BTN_H + 8;
+            let win_w = width + 16;
+            let win_h = height + toolbar_h + 40;
+            let cx = (sw - win_w) / 2;
+            let cy = (sh - win_h) / 2;
             let wc = WNDCLASSEXW {
                 cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                 style: CS_HREDRAW | CS_VREDRAW,
@@ -92,12 +100,14 @@ impl Editor {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 windows::core::PCWSTR(class.as_ptr()),
-                windows::core::PCWSTR(w("ScrEdit").as_ptr()),
-                WINDOW_STYLE(WS_POPUP.0 | WS_BORDER.0),
-                x,
-                y,
-                width,
-                height + BTN_H,
+                windows::core::PCWSTR(w("Скриншот — редактор").as_ptr()),
+                WINDOW_STYLE(
+                    WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_BORDER.0,
+                ),
+                cx,
+                cy,
+                win_w,
+                win_h,
                 None,
                 None,
                 Some(hinst),
@@ -220,7 +230,7 @@ impl Editor {
                 }
             }
             self.draw_toolbar(*mem);
-            BitBlt(hdc, 0, 0, self.w, self.h + BTN_H, Some(*mem), 0, 0, SRCCOPY);
+            let _ = BitBlt(hdc, 0, 0, self.w, self.h + BTN_H, Some(*mem), 0, 0, SRCCOPY);
             let _ = SelectObject(*mem, old);
         }
     }
@@ -415,6 +425,11 @@ unsafe extern "system" fn edit_wnd_proc(
             }
             let _ = EndPaint(hwnd, &ps);
             LRESULT(0)
+        }
+        WM_CLOSE => {
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
         }
         WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP => {
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut Editor;

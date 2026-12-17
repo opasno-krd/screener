@@ -62,15 +62,7 @@ pub fn capture_region(sel: Selection) -> Option<Vec<u8>> {
             bmi.bmiHeader.biBitCount = 32;
             bmi.bmiHeader.biCompression = 0;
             buf.resize((sel.w * sel.h * 4) as usize, 0);
-            let got = GetDIBits(
-                *screen,
-                hbmp,
-                0,
-                sel.h as u32,
-                Some(buf.as_mut_ptr() as *mut _),
-                &mut bmi,
-                DIB_RGB_COLORS,
-            );
+            let got = GetDIBits(*screen, hbmp, 0, sel.h as u32, Some(buf.as_mut_ptr() as *mut _), &mut bmi, DIB_RGB_COLORS);
             if got == 0 {
                 buf.clear();
             }
