@@ -1,4 +1,4 @@
-use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
+﻿use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
 use std::collections::VecDeque;
 use windows::Win32::Foundation::{COLORREF, HWND, HINSTANCE, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -100,7 +100,7 @@ impl Editor {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 windows::core::PCWSTR(class.as_ptr()),
-                windows::core::PCWSTR(w("Скриншот — редактор").as_ptr()),
+                windows::core::PCWSTR(w("РЎРєСЂРёРЅС€РѕС‚ вЂ” СЂРµРґР°РєС‚РѕСЂ").as_ptr()),
                 WINDOW_STYLE(
                     WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_BORDER.0,
                 ),
@@ -508,4 +508,3 @@ unsafe extern "system" fn edit_wnd_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
-}
