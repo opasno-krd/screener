@@ -25,6 +25,7 @@ const BTN_W: i32 = 78;
 
 #[derive(Clone)]
 pub enum Shape {
+    Pen { pts: Vec<(i32, i32)>, color: COLORREF, width: i32 },
     Line { x1: i32, y1: i32, x2: i32, y2: i32, color: COLORREF, width: i32 },
     Arrow { x1: i32, y1: i32, x2: i32, y2: i32, color: COLORREF, width: i32 },
     Rect { x: i32, y: i32, w: i32, h: i32, color: COLORREF, width: i32 },
@@ -278,11 +279,17 @@ impl Editor {
     fn draw_shape(&self, hdc: windows::Win32::Graphics::Gdi::HDC, s: &Shape) {
         unsafe {
             match s {
-                Shape::Line { x1, y1, x2, y2, color, width } => {
+                Shape::Pen { pts, color, width } => {
                     if let Some(pen) = HPenGuard::new(PS_SOLID, *width, *color) {
                         let oldp = SelectObject(hdc, pen.0.into());
-                        MoveToEx(hdc, *x1, *y1, None);
-                        LineTo(hdc, *x2, *y2);
+                        for w in pts.windows(2) {
+                            MoveToEx(hdc, w[0].0, w[0].1, None);
+                            LineTo(hdc, w[1].0, w[1].1);
+                        }
+                        if pts.len() == 1 {
+                            MoveToEx(hdc, pts[0].0, pts[0].1, None);
+                            LineTo(hdc, pts[0].0, pts[0].1);
+                        }
                         let _ = SelectObject(hdc, oldp);
                     }
                 }
@@ -416,7 +423,7 @@ impl Editor {
                 let _ = ReleaseDC(Some(self.hwnd), hdc);
             }
         }
-        crate::capture::bgra_to_rgba(&bgra)
+        crate::capture::rgba_to_bgra(&crate::capture::bgra_to_rgba(&bgra))
     }
 }
 
@@ -489,16 +496,8 @@ unsafe extern "system" fn edit_wnd_proc(
                     if ed.drawing {
                         if ed.tool == Tool::Pen && !ed.current_points.is_empty() {
                             let pts: Vec<(i32, i32)> = ed.current_points.clone();
-                            let first = pts[0];
-                            let last = pts[pts.len() - 1];
                             ed.push();
-                            if pts.len() == 1 {
-                                ed.shapes.push(Shape::Line { x1: first.0, y1: first.1, x2: first.0, y2: first.1, color: ed.color, width: ed.width });
-                            } else {
-                                for i in 0..(pts.len() - 1) {
-                                    ed.shapes.push(Shape::Line { x1: pts[i].0, y1: pts[i].1, x2: pts[i + 1].0, y2: pts[i + 1].1, color: ed.color, width: ed.width });
-                                }
-                            }
+                            ed.shapes.push(Shape::Pen { pts, color: ed.color, width: ed.width });
                             let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
                         } else if let Some(shape) = ed.current_shape() {
                             ed.push();
