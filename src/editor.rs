@@ -279,6 +279,14 @@ impl Editor {
     fn draw_shape(&self, hdc: windows::Win32::Graphics::Gdi::HDC, s: &Shape) {
         unsafe {
             match s {
+                Shape::Line { x1, y1, x2, y2, color, width } => {
+                    if let Some(pen) = HPenGuard::new(PS_SOLID, *width, *color) {
+                        let oldp = SelectObject(hdc, pen.0.into());
+                        MoveToEx(hdc, *x1, *y1, None);
+                        LineTo(hdc, *x2, *y2);
+                        let _ = SelectObject(hdc, oldp);
+                    }
+                }
                 Shape::Pen { pts, color, width } => {
                     if let Some(pen) = HPenGuard::new(PS_SOLID, *width, *color) {
                         let oldp = SelectObject(hdc, pen.0.into());
