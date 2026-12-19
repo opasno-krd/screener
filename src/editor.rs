@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW, LoadIconW, RegisterClassExW,
     SetWindowLongPtrW, ShowWindow, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, IDC_ARROW,
     IDI_APPLICATION, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE,
-    WM_DESTROY, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_PAINT,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY, WM_PAINT,
     WNDCLASSEXW, WS_BORDER, WS_CAPTION, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
 };
 
@@ -124,6 +124,8 @@ impl Editor {
                 lpszClassName: PCWSTR(class_name.as_ptr()),
                 ..Default::default()
             };
+
+            let _ = RegisterClassExW(&wc);
 
             let style = WINDOW_STYLE(
                 WS_OVERLAPPED.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_BORDER.0,
@@ -356,7 +358,7 @@ impl Editor {
                 let bmp = CreateCompatibleBitmap(hdc, self.w, self.h);
                 if !bmp.0.is_null() {
                     let _bmp_guard = HBitmapGuard(bmp);
-                    let old = SelectObject(*mem, bmp.0.into());
+                    let old = SelectObject(*mem, bmp.into());
                     self.render_canvas_to_dc(*mem, 0);
                     let mut bmi = BITMAPINFO::default();
                     bmi.bmiHeader.biSize = std::mem::size_of::<windows::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
@@ -367,7 +369,7 @@ impl Editor {
                     bmi.bmiHeader.biCompression = 0;
                     let _ = GetDIBits(
                         *mem,
-                        bmp.0,
+                        bmp,
                         0,
                         self.h as u32,
                         Some(out.as_mut_ptr() as *mut _),
@@ -408,6 +410,10 @@ impl Editor {
                         let _ = LineTo(hdc, *x2 + ox, *y2);
                         let _ = SelectObject(hdc, oldp);
                     }
+                    let dx = (*x2 - *x1) as f64;
+                    let dy = (*y2 - *y1) as f64;
+                    let len = (dx * dx + dy * dy).sqrt();
+                    if len > 2.0 {
                         let ux = dx / len;
                         let uy = dy / len;
                         let head = (10.0 + (*thickness as f64) * 2.0).min(len * 0.6);
@@ -428,6 +434,9 @@ impl Editor {
                             let _ = SelectObject(hdc, oldp);
                             let _ = SelectObject(hdc, oldb);
                         }
+                    }
+                }
+                Shape::Rect { x, y, w, h, color, thickness } => {
                     if let Some(pen) = HPenGuard::new(PS_SOLID, *thickness, color.to_colorref()) {
                         let oldp = SelectObject(hdc, pen.0.into());
                         let oldb = SelectObject(hdc, GetStockObject(NULL_BRUSH));
@@ -500,12 +509,12 @@ impl Editor {
                 return;
             }
             let _bmp_guard = HBitmapGuard(bmp);
-            let old_bmp = SelectObject(*mem, bmp.0.into());
+            let old_bmp = SelectObject(*mem, bmp.into());
             let bg = CreateSolidBrush(COLORREF(0x00202020));
-            let old_bg = SelectObject(*mem, bg.0.into());
+            let old_bg = SelectObject(*mem, bg.into());
             let _ = Rectangle(*mem, -1, -1, self.client_w + 1, self.client_h + 1);
             let _ = SelectObject(*mem, old_bg);
-            let _ = DeleteObject(bg.0.into());
+            let _ = DeleteObject(bg.into());
             self.render_canvas_to_dc(*mem, self.img_offset_x);
             self.draw_toolbar(*mem);
             let _ = BitBlt(hdc, 0, 0, self.client_w, self.client_h, Some(*mem), 0, 0, SRCCOPY);
@@ -590,7 +599,7 @@ impl Editor {
                         }
                     }
                     ToolKind::Thickness(t) => {
-                        if let Some(p) = HPenGuard::new(PS_SOLID, *t, fg) {
+                        if let Some(p) = HPenGuard::new(PS_SOLID, t, fg) {
                             let oldp = SelectObject(hdc, p.0.into());
                             let _ = MoveToEx(hdc, bx + 4, cy, None);
                             let _ = LineTo(hdc, bx + bw - 4, cy);
