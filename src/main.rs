@@ -103,25 +103,12 @@ fn hotkey_from_cfg(cfg: &Config) -> HotKey {
 }
 
 fn make_tray_icon() -> Result<Icon, Box<dyn std::error::Error>> {
-    let mut rgba = Vec::with_capacity(16 * 16 * 4);
-    for y in 0..16 {
-        for x in 0..16 {
-            let border = x == 0 || x == 15 || y == 0 || y == 15;
-            let inner = x >= 4 && x <= 11 && y >= 4 && y <= 11;
-            let (r, g, b) = if border {
-                (0x1f, 0x1f, 0x1f)
-            } else if inner {
-                (0x2e, 0x86, 0xff)
-            } else {
-                (0xff, 0xff, 0xff)
-            };
-            rgba.push(r);
-            rgba.push(g);
-            rgba.push(b);
-            rgba.push(0xff);
-        }
-    }
-    Ok(Icon::from_rgba(rgba, 16, 16)?)
+    let bytes = include_bytes!("../assets/icon.ico");
+    let img = image::load_from_memory(bytes)?
+        .resize_exact(32, 32, image::imageops::FilterType::Lanczos3)
+        .to_rgba8();
+    let (w, h) = img.dimensions();
+    Ok(Icon::from_rgba(img.into_raw(), w, h)?)
 }
 
 unsafe extern "system" fn overlay_wnd_proc(
