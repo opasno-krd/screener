@@ -451,7 +451,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         } else {
                             let _ = copy_dib(hwnd, &bgra, s.w as u32, s.h as u32);
                         }
-                    }
                     } else {
                         unsafe {
                             let _ = ShowWindow(hwnd, SW_HIDE);
