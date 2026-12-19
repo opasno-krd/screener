@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::gdi::HBrushGuard;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::UpdateWindow;
+use windows::Win32::Graphics::Gdi::{GetStockObject, SetBkMode, UpdateWindow, WHITE_BRUSH, TRANSPARENT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
@@ -155,6 +155,11 @@ unsafe extern "system" fn settings_wnd_proc(
                 }
             }
             LRESULT(0)
+        }
+        WM_CTLCOLORSTATIC => {
+            let hdc = windows::Win32::Graphics::Gdi::HDC(wparam.0 as _);
+            let _ = SetBkMode(hdc, TRANSPARENT);
+            LRESULT(GetStockObject(WHITE_BRUSH).0 as isize)
         }
         WM_PAINT => {
             let mut ps = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();

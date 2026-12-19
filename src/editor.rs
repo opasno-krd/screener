@@ -353,13 +353,17 @@ impl Editor {
     fn render_final_bgra(&self) -> Vec<u8> {
         let mut out = self.buf.clone();
         unsafe {
-            let hdc = GetDC(Some(self.hwnd));
+            let screen_dc = GetDC(None);
+            if screen_dc.is_invalid() {
+                return out;
+            }
             if let Some(mem) = MemDc::new() {
-                let bmp = CreateCompatibleBitmap(hdc, self.w, self.h);
+                let bmp = CreateCompatibleBitmap(screen_dc, self.w, self.h);
                 if !bmp.0.is_null() {
                     let _bmp_guard = HBitmapGuard(bmp);
                     let old = SelectObject(*mem, bmp.into());
                     self.render_canvas_to_dc(*mem, 0);
+                    let _ = SelectObject(*mem, old);
                     let mut bmi = BITMAPINFO::default();
                     bmi.bmiHeader.biSize = std::mem::size_of::<windows::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
                     bmi.bmiHeader.biWidth = self.w;
@@ -376,10 +380,12 @@ impl Editor {
                         &mut bmi,
                         DIB_RGB_COLORS,
                     );
-                    let _ = SelectObject(*mem, old);
+                    for px in out.chunks_exact_mut(4) {
+                        px[3] = 255;
+                    }
                 }
             }
-            let _ = ReleaseDC(Some(self.hwnd), hdc);
+            let _ = ReleaseDC(None, screen_dc);
         }
         out
     }
