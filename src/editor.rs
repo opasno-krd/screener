@@ -632,6 +632,7 @@ impl Editor {
                             let _ = SelectObject(hdc, oldp);
                         }
                     }
+                    ToolKind::Close => {
                         if let Some(p) = HPenGuard::new(PS_SOLID, 2, COLORREF(0x005555FF)) {
                             let oldp = SelectObject(hdc, p.0.into());
                             let _ = MoveToEx(hdc, bx + 8, by + 7, None);
