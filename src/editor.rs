@@ -352,7 +352,7 @@ impl Editor {
     }
 
     fn render_final_bgra(&self) -> Vec<u8> {
-        let mut out = vec![0u8; (self.w * self.h * 4) as usize];
+        let mut out = self.buf.clone();
         unsafe {
             if let Some(mem) = MemDc::new() {
                 let mut bmi = BITMAPINFO::default();
@@ -363,7 +363,7 @@ impl Editor {
                 bmi.bmiHeader.biBitCount = 32;
                 bmi.bmiHeader.biCompression = 0;
                 let mut bits_ptr: *mut c_void = std::ptr::null_mut();
-                let dib = CreateDIBSection(Some(*mem), &bmi, DIB_RGB_COLORS, &mut bits_ptr, None, 0);
+                let dib = CreateDIBSection(None, &bmi, DIB_RGB_COLORS, &mut bits_ptr, None, 0);
                 if let Ok(dib) = dib {
                     if !dib.0.is_null() && !bits_ptr.is_null() {
                         let _dib_guard = HBitmapGuard(dib);
@@ -731,12 +731,22 @@ unsafe extern "system" fn editor_wndproc(
             if !ptr.is_null() {
                 let ed = &mut *ptr;
                 if ed.drawing {
+                    let shape = ed.current_preview_shape();
+                    let is_nonempty = match &shape {
+                        Some(Shape::Pen { pts, .. }) => !pts.is_empty(),
+                        Some(Shape::Rect { w, h, .. }) => *w > 0 && *h > 0,
+                        Some(Shape::Pixelate { w, h, .. }) => *w > 0 && *h > 0,
+                        Some(Shape::Arrow { x1, y1, x2, y2, .. }) => *x1 != *x2 || *y1 != *y2,
+                        _ => true,
+                    };
+                    if let Some(shape) = shape {
+                        if is_nonempty {
+                            ed.push_undo();
+                            ed.shapes.push(shape);
+                        }
+                    }
                     ed.drawing = false;
                     let _ = ReleaseCapture();
-                    if let Some(shape) = ed.current_preview_shape() {
-                        ed.push_undo();
-                        ed.shapes.push(shape);
-                    }
                     ed.current_points.clear();
                     let _ = InvalidateRect(Some(hwnd), None, false);
                 }
