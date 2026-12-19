@@ -38,7 +38,7 @@ impl SettingsDlg {
                 lpfnWndProc: Some(settings_wnd_proc),
                 hInstance: hinst,
                 hCursor: LoadCursorW(None, IDC_ARROW).ok()?,
-                hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH((COLOR_WINDOW.0 + 1) as *mut _),
+                hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(windows::Win32::Graphics::Gdi::GetStockObject(windows::Win32::Graphics::Gdi::WHITE_BRUSH).0),
                 lpszClassName: PCWSTR(class.as_ptr()),
                 hIcon: LoadIconW(None, IDI_APPLICATION).ok()?,
                 ..Default::default()
@@ -107,9 +107,6 @@ unsafe extern "system" fn settings_wnd_proc(
         WM_DESTROY => {
             LRESULT(0)
         }
-        WM_ERASEBKGND => {
-            LRESULT(0)
-        }
         WM_NCDESTROY => {
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
@@ -158,11 +155,6 @@ unsafe extern "system" fn settings_wnd_proc(
                 }
             }
             LRESULT(0)
-        }
-        WM_CTLCOLORSTATIC => {
-            let hdc = windows::Win32::Graphics::Gdi::HDC(wparam.0 as _);
-            let _ = SetBkMode(hdc, TRANSPARENT);
-            LRESULT(GetStockObject(WHITE_BRUSH).0 as isize)
         }
         WM_PAINT => {
             let mut ps = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();

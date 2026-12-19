@@ -7,8 +7,8 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateDIBSection, CreateSolidBrush, DeleteObject,
-    EndPaint, GdiFlush, GetDC, GetDIBits, GetStockObject, InvalidateRect, LineTo, MoveToEx,
-    Polygon, Rectangle, ReleaseDC, SelectObject, SetDIBitsToDevice, UpdateWindow, BITMAPINFO,
+    EndPaint, GdiFlush, GetStockObject, InvalidateRect, LineTo, MoveToEx,
+    Polygon, Rectangle, SelectObject, SetDIBitsToDevice, UpdateWindow, BITMAPINFO,
     DIB_RGB_COLORS, NULL_BRUSH, PAINTSTRUCT, PS_SOLID, SRCCOPY,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
