@@ -106,9 +106,7 @@ fn make_tray_icon(hinstance: windows::Win32::Foundation::HINSTANCE) -> Result<Ic
     unsafe {
         if let Ok(hicon) = LoadIconW(Some(hinstance.into()), windows::core::PCWSTR(1 as *const u16)) {
             if !hicon.0.is_null() {
-                if let Ok(icon) = Icon::from_handle(hicon.0 as isize) {
-                    return Ok(icon);
-                }
+                return Ok(Icon::from_handle(hicon.0 as isize));
             }
         }
     }
@@ -356,7 +354,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manager = GlobalHotKeyManager::new()?;
     manager.register(hotkey.clone())?;
 
-    let icon = make_tray_icon(hinstance)?;
+    let icon = make_tray_icon(hinstance.into())?;
     let menu = tray_icon::menu::Menu::new();
     let id_capture = MenuId::new("capture");
     let id_settings = MenuId::new("settings");
