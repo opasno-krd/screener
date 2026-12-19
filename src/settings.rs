@@ -3,7 +3,7 @@ use crate::config::Config;
 use crate::gdi::HBrushGuard;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetStockObject, SetBkMode, UpdateWindow, WHITE_BRUSH, TRANSPARENT};
+use windows::Win32::Graphics::Gdi::{GetStockObject, UpdateWindow, WHITE_BRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
