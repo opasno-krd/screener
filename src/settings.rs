@@ -4,18 +4,18 @@ use crate::gdi::HBrushGuard;
 use std::ffi::c_void;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetStockObject, SetBkMode, UpdateWindow, WHITE_BRUSH, TRANSPARENT};
+use windows::Win32::Graphics::Gdi::{GetStockObject, SetBkMode, WHITE_BRUSH, TRANSPARENT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
+    GetAsyncKeyState, GetKeyNameTextW, SetFocus, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetDlgItemTextW, GetDlgItem,
     HMENU, LoadCursorW, LoadIconW, RegisterClassExW, SendMessageW, SetDlgItemTextW,
-    GetWindowLongPtrW as GetWindowLongPtrW_, SetWindowLongPtrW, ShowWindow,
+    GetWindowLongPtrW as GetWindowLongPtrW_, SetWindowLongPtrW,
     BN_CLICKED, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, CW_USEDEFAULT,
-    GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, SW_SHOW, WM_COMMAND, WM_CREATE,
-    WM_DESTROY, WM_KEYDOWN, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    GWLP_USERDATA, IDC_ARROW, WM_COMMAND, WM_CREATE,
+    WM_DESTROY, WM_KEYDOWN, WM_NCDESTROY, WM_PAINT, WM_SYSKEYDOWN, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE,
     WS_BORDER, WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
 };
 
