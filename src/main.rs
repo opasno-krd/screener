@@ -13,13 +13,10 @@ use editor::Editor;
 use gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
 use settings::SettingsDlg;
 
-use chrono::Local;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::{Code, HotKey, Modifiers}};
-use std::fs;
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBuilder};
-use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AlphaBlend, BLENDFUNCTION, BITMAPINFO, DIB_RGB_COLORS, GetStockObject, GET_STOCK_OBJECT_FLAGS,
     HGDIOBJ, HDC, InvalidateRect, PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap,
@@ -38,17 +35,16 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
     GetSystemMetrics, GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
     MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    TranslateMessage, WM_ERASEBKGND, WM_LBUTTONDBLCLK,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
+    WM_ERASEBKGND, WM_LBUTTONDBLCLK,
     CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
-    IDI_APPLICATION, LWA_COLORKEY, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN,
+    IDI_APPLICATION, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
-const COLOR_KEY: u32 = 0x00010101;
 
 struct State {
     hwnd: HWND,
@@ -336,7 +332,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = UpdateWindow(hwnd);
     }
 
-    let mut manager = GlobalHotKeyManager::new()?;
+    let manager = GlobalHotKeyManager::new()?;
     manager.register(hotkey.clone())?;
 
     let icon = make_tray_icon()?;
@@ -467,7 +463,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 Ok(Msg::OpenEditor(Some((buf, w, h, x, y)))) => {
-                    if let Some(editor_hwnd) = Editor::new(buf, w, h, x, y) {
+                    if let Some(editor_hwnd) = Editor::new(buf, w, h, _x, _y) {
                         let mut em = MSG::default();
                         loop {
                             while let Ok(ev) = MenuEvent::receiver().try_recv() {
