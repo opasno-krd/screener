@@ -1,10 +1,9 @@
 use std::ops::Deref;
-use windows::Win32::Foundation::{COLORREF, HANDLE};
+use windows::Win32::Foundation::COLORREF;
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreatePen, CreateSolidBrush, DeleteDC, DeleteObject, GetDC, ReleaseDC,
-    HDC, HBITMAP, HPEN, HBRUSH, HGDIOBJ, PEN_STYLE, PS_SOLID,
+    HDC, HBITMAP, HPEN, HBRUSH, HGDIOBJ, PEN_STYLE,
 };
-use windows::Win32::UI::WindowsAndMessaging::DestroyWindow;
 
 pub struct ScreenDc(pub HDC);
 

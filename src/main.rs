@@ -463,7 +463,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 Ok(Msg::OpenEditor(Some((buf, w, h, x, y)))) => {
-                    if let Some(editor_hwnd) = Editor::new(buf, w, h, _x, _y) {
+                    if let Some(editor_hwnd) = Editor::new(buf, w, h, x, y) {
                         let mut em = MSG::default();
                         loop {
                             while let Ok(ev) = MenuEvent::receiver().try_recv() {

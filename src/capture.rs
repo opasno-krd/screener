@@ -1,13 +1,11 @@
 use crate::gdi::{HBitmapGuard, MemDc, ScreenDc};
-use chrono::Local;
 use image::{ImageBuffer, RgbaImage};
 use image::ImageEncoder;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, GetDIBits, GetDC, ReleaseDC, SelectObject, BITMAPINFO,
+    BitBlt, CreateCompatibleBitmap, GetDIBits, SelectObject, BITMAPINFO,
     DIB_RGB_COLORS, SRCCOPY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SYSTEM_METRICS_INDEX};
@@ -94,8 +92,11 @@ pub fn captures_dir() -> PathBuf {
 pub fn save_raw_png(buf: &[u8], w: u32, h: u32) -> Option<PathBuf> {
     let dir = captures_dir();
     let _ = fs::create_dir_all(&dir);
-    let name = Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
-    let path = dir.join(format!("raw_{}.png", name));
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let path = dir.join(format!("raw_{}.png", secs));
     let rgb = bgra_to_rgba(buf);
     let img: RgbaImage = ImageBuffer::from_raw(w, h, rgb).unwrap_or_else(|| ImageBuffer::new(w, h));
     let mut f = std::fs::File::create(&path).ok()?;
