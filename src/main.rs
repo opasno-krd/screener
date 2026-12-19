@@ -440,20 +440,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                             }
                         }
-                    }
-                    if !bgra.is_empty() {
-                        if cfg.autosave {
-                            let rgba = bgra_to_rgba(&bgra);
-                            let _ = save_raw_png(&rgba, s.w as u32, s.h as u32);
-                        }
-                        if cfg.mode == "editor" {
-                            let _ = tx.send(Msg::OpenEditor(Some((bgra, s.w, s.h, s.x, s.y))));
+                        if !bgra.is_empty() {
+                            if cfg.autosave {
+                                let rgba = bgra_to_rgba(&bgra);
+                                let _ = save_raw_png(&rgba, s.w as u32, s.h as u32);
+                            }
+                            if cfg.mode == "editor" {
+                                let _ = tx.send(Msg::OpenEditor(Some((bgra, s.w, s.h, s.x, s.y))));
+                            } else {
+                                let _ = copy_dib(hwnd, &bgra, s.w as u32, s.h as u32);
+                            }
                         } else {
-                            let _ = copy_dib(hwnd, &bgra, s.w as u32, s.h as u32);
-                        }
-                    } else {
-                        unsafe {
-                            let _ = ShowWindow(hwnd, SW_HIDE);
+                            unsafe {
+                                let _ = ShowWindow(hwnd, SW_HIDE);
+                            }
                         }
                     }
                 }
