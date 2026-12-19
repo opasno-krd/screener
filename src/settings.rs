@@ -38,7 +38,7 @@ impl SettingsDlg {
                 lpfnWndProc: Some(settings_wnd_proc),
                 hInstance: hinst,
                 hCursor: LoadCursorW(None, IDC_ARROW).ok()?,
-                hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(5 as *mut _),
+                hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH((COLOR_WINDOW.0 + 1) as *mut _),
                 lpszClassName: PCWSTR(class.as_ptr()),
                 hIcon: LoadIconW(None, IDI_APPLICATION).ok()?,
                 ..Default::default()
@@ -105,6 +105,9 @@ unsafe extern "system" fn settings_wnd_proc(
 ) -> LRESULT {
     match msg {
         WM_DESTROY => {
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => {
             LRESULT(0)
         }
         WM_NCDESTROY => {

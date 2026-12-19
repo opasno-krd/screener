@@ -2,13 +2,14 @@ use crate::capture::{bgra_to_rgba, save_raw_png};
 use crate::clipboard::copy_dib;
 use crate::gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc};
 use std::collections::VecDeque;
+use std::ffi::c_void;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, CreateCompatibleBitmap, CreateSolidBrush, DeleteObject, EndPaint,
-    GetDC, GetDIBits, GetStockObject, InvalidateRect, LineTo, MoveToEx, Polygon, Rectangle,
-    ReleaseDC, SelectObject, SetDIBitsToDevice, UpdateWindow, BITMAPINFO, DIB_RGB_COLORS,
-    NULL_BRUSH, PAINTSTRUCT, PS_SOLID, SRCCOPY,
+    BeginPaint, BitBlt, CreateCompatibleBitmap, CreateDIBSection, CreateSolidBrush, DeleteObject,
+    EndPaint, GdiFlush, GetDC, GetDIBits, GetStockObject, InvalidateRect, LineTo, MoveToEx,
+    Polygon, Rectangle, ReleaseDC, SelectObject, SetDIBitsToDevice, UpdateWindow, BITMAPINFO,
+    DIB_RGB_COLORS, NULL_BRUSH, PAINTSTRUCT, PS_SOLID, SRCCOPY,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture};
@@ -351,41 +352,36 @@ impl Editor {
     }
 
     fn render_final_bgra(&self) -> Vec<u8> {
-        let mut out = self.buf.clone();
+        let mut out = vec![0u8; (self.w * self.h * 4) as usize];
         unsafe {
-            let screen_dc = GetDC(None);
-            if screen_dc.is_invalid() {
-                return out;
-            }
             if let Some(mem) = MemDc::new() {
-                let bmp = CreateCompatibleBitmap(screen_dc, self.w, self.h);
-                if !bmp.0.is_null() {
-                    let _bmp_guard = HBitmapGuard(bmp);
-                    let old = SelectObject(*mem, bmp.into());
-                    self.render_canvas_to_dc(*mem, 0);
-                    let _ = SelectObject(*mem, old);
-                    let mut bmi = BITMAPINFO::default();
-                    bmi.bmiHeader.biSize = std::mem::size_of::<windows::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
-                    bmi.bmiHeader.biWidth = self.w;
-                    bmi.bmiHeader.biHeight = -self.h;
-                    bmi.bmiHeader.biPlanes = 1;
-                    bmi.bmiHeader.biBitCount = 32;
-                    bmi.bmiHeader.biCompression = 0;
-                    let _ = GetDIBits(
-                        *mem,
-                        bmp,
-                        0,
-                        self.h as u32,
-                        Some(out.as_mut_ptr() as *mut _),
-                        &mut bmi,
-                        DIB_RGB_COLORS,
-                    );
-                    for px in out.chunks_exact_mut(4) {
-                        px[3] = 255;
+                let mut bmi = BITMAPINFO::default();
+                bmi.bmiHeader.biSize = std::mem::size_of::<windows::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
+                bmi.bmiHeader.biWidth = self.w;
+                bmi.bmiHeader.biHeight = -self.h;
+                bmi.bmiHeader.biPlanes = 1;
+                bmi.bmiHeader.biBitCount = 32;
+                bmi.bmiHeader.biCompression = 0;
+                let mut bits_ptr: *mut c_void = std::ptr::null_mut();
+                let dib = CreateDIBSection(Some(*mem), &bmi, DIB_RGB_COLORS, &mut bits_ptr, None, 0);
+                if let Ok(dib) = dib {
+                    if !dib.0.is_null() && !bits_ptr.is_null() {
+                        let _dib_guard = HBitmapGuard(dib);
+                        let old = SelectObject(*mem, dib.into());
+                        std::ptr::copy_nonoverlapping(self.buf.as_ptr(), bits_ptr as *mut u8, (self.w * self.h * 4) as usize);
+                        let _ = GdiFlush();
+                        for s in &self.shapes {
+                            self.draw_shape(*mem, s, 0);
+                        }
+                        let _ = GdiFlush();
+                        let _ = SelectObject(*mem, old);
+                        std::ptr::copy_nonoverlapping(bits_ptr as *const u8, out.as_mut_ptr(), out.len());
+                        for px in out.chunks_exact_mut(4) {
+                            px[3] = 255;
+                        }
                     }
                 }
             }
-            let _ = ReleaseDC(None, screen_dc);
         }
         out
     }
