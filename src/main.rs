@@ -6,11 +6,11 @@ mod editor;
 mod gdi;
 mod settings;
 
-use capture::{bgra_to_rgba, capture_region, save_raw_png, Selection};
+use capture::{bgra_to_rgba, Selection};
 use clipboard::copy_dib;
 use config::Config;
 use editor::Editor;
-use gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
+use gdi::{HBitmapGuard, MemDc};
 use settings::SettingsDlg;
 
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::{Code, HotKey, Modifiers}};
@@ -18,28 +18,25 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBuilder};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BITMAPINFO, DIB_RGB_COLORS, GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ, InvalidateRect,
-    PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
-    SelectObject, BitBlt, SRCCOPY, CreatePen, PEN_STYLE, PS_SOLID, SetDIBitsToDevice, Rectangle,
-    AlphaBlend, BLENDFUNCTION,
+    BITMAPINFO, DIB_RGB_COLORS, GetStockObject, GET_STOCK_OBJECT_FLAGS, InvalidateRect,
+    PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap, SelectObject, BitBlt, SRCCOPY, CreatePen, PEN_STYLE, PS_SOLID, SetDIBitsToDevice, Rectangle,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE,
+    ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE,
 };
 use windows::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, NIF_ICON, NIF_MESSAGE,
-    NIF_TIP,
+    NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetSystemMetrics, GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetMessageW,
+    GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
     MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW,
     SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
     WM_ERASEBKGND, WM_LBUTTONDBLCLK,
-    CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
-    IDI_APPLICATION, MSG, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY,
+    CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
+    IDI_APPLICATION, MSG, PM_REMOVE, QS_ALLINPUT,
+    SWP_NOACTIVATE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
     WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_TOPMOST, WS_POPUP,
 };
