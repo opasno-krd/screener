@@ -1,9 +1,10 @@
 use crate::config;
 use crate::config::Config;
 use crate::gdi::HBrushGuard;
+use std::ffi::c_void;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::UpdateWindow;
+use windows::Win32::Graphics::Gdi::{GetStockObject, SetBkMode, UpdateWindow, WHITE_BRUSH, TRANSPARENT};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
@@ -40,10 +41,13 @@ impl SettingsDlg {
                 hCursor: LoadCursorW(None, IDC_ARROW).ok()?,
                 hbrBackground: windows::Win32::Graphics::Gdi::HBRUSH(windows::Win32::Graphics::Gdi::GetStockObject(windows::Win32::Graphics::Gdi::WHITE_BRUSH).0),
                 lpszClassName: PCWSTR(class.as_ptr()),
-                hIcon: LoadIconW(None, IDI_APPLICATION).ok()?,
+                hIcon: LoadIconW(Some(hinst), PCWSTR(1 as *const u16)).unwrap_or_default(),
+                hIconSm: LoadIconW(Some(hinst), PCWSTR(1 as *const u16)).unwrap_or_default(),
                 ..Default::default()
             };
             let _ = RegisterClassExW(&wc);
+            let dlg = Box::new(SettingsDlg { hwnd: HWND::default(), cfg, capturing: false });
+            let ptr = Box::into_raw(dlg) as *const c_void;
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 PCWSTR(class.as_ptr()),
@@ -56,13 +60,9 @@ impl SettingsDlg {
                 Some(parent),
                 None,
                 Some(hinst),
-                None,
+                Some(ptr as *const _),
             )
             .ok()?;
-            let dlg = Box::new(SettingsDlg { hwnd, cfg, capturing: false });
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(dlg) as isize);
-            let _ = ShowWindow(hwnd, SW_SHOW);
-            let _ = UpdateWindow(hwnd);
             Some(hwnd)
         }
     }
@@ -110,11 +110,17 @@ unsafe extern "system" fn settings_wnd_proc(
         WM_NCDESTROY => {
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
-                let _ = Box::from_raw(ptr);
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                drop(Box::from_raw(ptr));
             }
             LRESULT(0)
         }
         WM_CREATE => {
+            let cs = &*(lparam.0 as *const windows::Win32::UI::WindowsAndMessaging::CREATESTRUCTW);
+            let ptr = cs.lpCreateParams as *mut SettingsDlg;
+            if !ptr.is_null() {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
+            }
             let hinst = GetModuleHandleW(None).unwrap_or_default();
             let mk = |id: i32, x: i32, y: i32, width: i32, h: i32, text: &str, style: u32, cls: &str| {
                 let _ = CreateWindowExW(
@@ -133,7 +139,8 @@ unsafe extern "system" fn settings_wnd_proc(
                 );
             };
             mk(1000, 12, 12, 140, 18, "Горячая клавиша:", 0, "STATIC");
-            mk(1001, 160, 10, 150, 22, "Ctrl+Shift+S", WS_BORDER.0, "EDIT");
+            mk(1001, 160, 10, 150, 22, "Ctrl+Shift+S", WS_BORDER.0 | 0x0800, "EDIT");
+            mk(1006, 320, 10, 100, 22, "Задать", BS_PUSHBUTTON as u32, "BUTTON");
             mk(1002, 12, 44, 180, 22, "Редактор", BS_AUTORADIOBUTTON as u32, "BUTTON");
             mk(1003, 200, 44, 180, 22, "Сразу в буфер", BS_AUTORADIOBUTTON as u32, "BUTTON");
             mk(1004, 12, 78, 220, 22, "Автосохранение raw", BS_AUTOCHECKBOX as u32, "BUTTON");
@@ -143,7 +150,9 @@ unsafe extern "system" fn settings_wnd_proc(
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
                 let dlg = &mut *ptr;
-                let _ = SetDlgItemTextW(hwnd, 1001, PCWSTR(w(&dlg.cfg.hotkey.key).as_ptr()));
+                let (mods, key) = (dlg.cfg.hotkey.modifiers, dlg.cfg.hotkey.key.as_str());
+                let label = hotkey_label(mods, key);
+                let _ = SetDlgItemTextW(hwnd, 1001, PCWSTR(w(&label).as_ptr()));
                 if let Ok(item) = GetDlgItem(Some(hwnd), if dlg.cfg.mode == "editor" { 1002 } else { 1003 }) {
                     let _ = SendMessageW(item, BM_SETCHECK, Some(WPARAM(1)), Some(LPARAM(0)));
                 }
@@ -155,6 +164,15 @@ unsafe extern "system" fn settings_wnd_proc(
                 }
             }
             LRESULT(0)
+        }
+        WM_CLOSE => {
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        WM_CTLCOLORSTATIC => {
+            let hdc = windows::Win32::Graphics::Gdi::HDC(wparam.0 as _);
+            let _ = SetBkMode(hdc, TRANSPARENT);
+            LRESULT(GetStockObject(WHITE_BRUSH).0 as isize)
         }
         WM_PAINT => {
             let mut ps = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();
@@ -186,11 +204,10 @@ unsafe extern "system" fn settings_wnd_proc(
                         1003 => {
                             dlg.cfg.mode = "silent".into();
                         }
-                        1004 => {
-                            dlg.cfg.autosave = !dlg.cfg.autosave;
-                        }
-                        1005 => {
-                            dlg.cfg.autorun = !dlg.cfg.autorun;
+                        1006 => {
+                            dlg.capturing = true;
+                            let _ = SetDlgItemTextW(hwnd, 1001, PCWSTR(w("Нажмите клавиши...").as_ptr()));
+                            let _ = SetFocus(Some(hwnd));
                         }
                         _ => {}
                     }
@@ -198,26 +215,61 @@ unsafe extern "system" fn settings_wnd_proc(
             }
             LRESULT(0)
         }
-        WM_KEYDOWN => {
+        WM_KEYDOWN | WM_SYSKEYDOWN => {
             let ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut SettingsDlg;
             if !ptr.is_null() {
                 let dlg = &mut *ptr;
                 if dlg.capturing {
                     let vk = wparam.0 as u32;
-                    let mods = if GetAsyncKeyState(VK_CONTROL.0 as i32) as u32 & 0x8000 != 0 { 1 } else { 0 }
-                        | if GetAsyncKeyState(VK_SHIFT.0 as i32) as u32 & 0x8000 != 0 { 2 } else { 0 }
-                        | if GetAsyncKeyState(VK_MENU.0 as i32) as u32 & 0x8000 != 0 { 4 } else { 0 };
-                    let name = key_name(vk);
+                    if vk == VK_CONTROL.0 as u32
+                        || vk == VK_SHIFT.0 as u32
+                        || vk == VK_MENU.0 as u32
+                        || vk == 0x5B
+                        || vk == 0x5C
+                    {
+                        return LRESULT(0);
+                    }
+                    let mut mods = 0u32;
+                    if (GetAsyncKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0 {
+                        mods |= 1;
+                    }
+                    if (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0 {
+                        mods |= 2;
+                    }
+                    if (GetAsyncKeyState(VK_MENU.0 as i32) as u16 & 0x8000) != 0 {
+                        mods |= 4;
+                    }
+                    let key_code = vk_to_cfg_key(vk);
                     dlg.cfg.hotkey.modifiers = mods;
-                    dlg.cfg.hotkey.key = name;
+                    dlg.cfg.hotkey.key = key_code.clone();
                     dlg.capturing = false;
-                    let _ = SetDlgItemTextW(hwnd, 1001, PCWSTR(w(&dlg.cfg.hotkey.key).as_ptr()));
+                    let label = hotkey_label(mods, &key_code);
+                    let _ = SetDlgItemTextW(hwnd, 1001, PCWSTR(w(&label).as_ptr()));
                 }
             }
             LRESULT(0)
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
+}
+
+fn vk_to_cfg_key(vk: u32) -> String {
+    match vk {
+        0x41..=0x5A => format!("Key{}", (vk as u8) as char),
+        0x30..=0x39 => format!("Digit{}", (vk as u8) as char),
+        0x70..=0x7B => format!("F{}", vk - 0x6F),
+        0x2C => "PrintScreen".to_string(),
+        _ => key_name(vk),
+    }
+}
+
+fn hotkey_label(mods: u32, key: &str) -> String {
+    let mut s = String::new();
+    if mods & 1 != 0 { s.push_str("Ctrl+"); }
+    if mods & 2 != 0 { s.push_str("Shift+"); }
+    if mods & 4 != 0 { s.push_str("Alt+"); }
+    s.push_str(key);
+    s
 }
 
 fn key_name(vk: u32) -> String {

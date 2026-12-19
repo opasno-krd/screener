@@ -66,16 +66,37 @@ fn w(s: &str) -> Vec<u16> {
 }
 
 fn hotkey_from_cfg(cfg: &Config) -> HotKey {
-    let m = match cfg.hotkey.modifiers {
-        1 => Modifiers::CONTROL,
-        2 => Modifiers::SHIFT,
-        4 => Modifiers::ALT,
-        _ => Modifiers::CONTROL | Modifiers::SHIFT,
-    };
+    let mut m = Modifiers::empty();
+    if cfg.hotkey.modifiers & 1 != 0 { m |= Modifiers::CONTROL; }
+    if cfg.hotkey.modifiers & 2 != 0 { m |= Modifiers::SHIFT; }
+    if cfg.hotkey.modifiers & 4 != 0 { m |= Modifiers::ALT; }
+    if m.is_empty() { m = Modifiers::CONTROL | Modifiers::SHIFT; }
     let kc = match cfg.hotkey.key.as_str() {
-        "KeyA" => Code::KeyA,
-        "KeyD" => Code::KeyD,
-        "KeyF" => Code::KeyF,
+        k if k.starts_with("Key") && k.len() == 4 => {
+            let ch = k[3..].chars().next().unwrap_or('S');
+            match ch {
+                'A' => Code::KeyA, 'B' => Code::KeyB, 'C' => Code::KeyC, 'D' => Code::KeyD,
+                'E' => Code::KeyE, 'F' => Code::KeyF, 'G' => Code::KeyG, 'H' => Code::KeyH,
+                'I' => Code::KeyI, 'J' => Code::KeyJ, 'K' => Code::KeyK, 'L' => Code::KeyL,
+                'M' => Code::KeyM, 'N' => Code::KeyN, 'O' => Code::KeyO, 'P' => Code::KeyP,
+                'Q' => Code::KeyQ, 'R' => Code::KeyR, 'S' => Code::KeyS, 'T' => Code::KeyT,
+                'U' => Code::KeyU, 'V' => Code::KeyV, 'W' => Code::KeyW, 'X' => Code::KeyX,
+                'Y' => Code::KeyY, 'Z' => Code::KeyZ,
+                _ => Code::KeyS,
+            }
+        }
+        k if k.starts_with("Digit") && k.len() == 5 => {
+            match &k[4..] {
+                "0" => Code::Digit0, "1" => Code::Digit1, "2" => Code::Digit2, "3" => Code::Digit3,
+                "4" => Code::Digit4, "5" => Code::Digit5, "6" => Code::Digit6, "7" => Code::Digit7,
+                "8" => Code::Digit8, "9" => Code::Digit9,
+                _ => Code::KeyS,
+            }
+        }
+        "F1" => Code::F1, "F2" => Code::F2, "F3" => Code::F3, "F4" => Code::F4,
+        "F5" => Code::F5, "F6" => Code::F6, "F7" => Code::F7, "F8" => Code::F8,
+        "F9" => Code::F9, "F10" => Code::F10, "F11" => Code::F11, "F12" => Code::F12,
+        "PrintScreen" => Code::PrintScreen,
         _ => Code::KeyS,
     };
     HotKey::new(Some(m), kc)

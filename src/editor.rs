@@ -121,7 +121,8 @@ impl Editor {
                 lpfnWndProc: Some(editor_wndproc),
                 hInstance: hinst,
                 hCursor: LoadCursorW(None, IDC_ARROW).ok()?,
-                hIcon: LoadIconW(None, IDI_APPLICATION).ok()?,
+                hIcon: LoadIconW(Some(hinst), PCWSTR(1 as *const u16)).unwrap_or_default(),
+                hIconSm: LoadIconW(Some(hinst), PCWSTR(1 as *const u16)).unwrap_or_default(),
                 lpszClassName: PCWSTR(class_name.as_ptr()),
                 ..Default::default()
             };
