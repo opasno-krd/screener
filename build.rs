@@ -24,7 +24,7 @@ fn main() {
         ico.extend_from_slice(&1u16.to_le_bytes());
         ico.extend_from_slice(&32u16.to_le_bytes());
         ico.extend_from_slice(&0u32.to_le_bytes());
-        ico.extend_from_slice(&((pixel_bytes + and_mask_size) as u32).to_le_bytes());
+        ico.extend_from_slice(&((pixel_bytes as u32) + and_mask_size).to_le_bytes());
         ico.extend_from_slice(&0u32.to_le_bytes());
         ico.extend_from_slice(&0u32.to_le_bytes());
         for y in 0..h as usize {
