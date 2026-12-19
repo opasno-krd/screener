@@ -26,7 +26,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, LoadIconW,
     GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW,
     MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW,
     SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
@@ -102,13 +102,32 @@ fn hotkey_from_cfg(cfg: &Config) -> HotKey {
     HotKey::new(Some(m), kc)
 }
 
-fn make_tray_icon() -> Result<Icon, Box<dyn std::error::Error>> {
-    let bytes = include_bytes!("../assets/icon.ico");
-    let img = image::load_from_memory(bytes)?
-        .resize_exact(32, 32, image::imageops::FilterType::Lanczos3)
-        .to_rgba8();
-    let (w, h) = img.dimensions();
-    Ok(Icon::from_rgba(img.into_raw(), w, h)?)
+fn make_tray_icon(hinstance: windows::Win32::Foundation::HINSTANCE) -> Result<Icon, Box<dyn std::error::Error>> {
+    unsafe {
+        if let Ok(hicon) = LoadIconW(Some(hinstance.into()), windows::core::PCWSTR(1 as *const u16)) {
+            if !hicon.0.is_null() {
+                if let Ok(icon) = Icon::from_handle(hicon.0 as isize) {
+                    return Ok(icon);
+                }
+            }
+        }
+    }
+    let mut rgba = Vec::with_capacity(16 * 16 * 4);
+    for y in 0..16 {
+        for x in 0..16 {
+            let border = x == 0 || x == 15 || y == 0 || y == 15;
+            let inner = x >= 4 && x <= 11 && y >= 4 && y <= 11;
+            let (r, g, b) = if border {
+                (0x1f, 0x1f, 0x1f)
+            } else if inner {
+                (0x2e, 0x86, 0xff)
+            } else {
+                (0xff, 0xff, 0xff)
+            };
+            rgba.extend_from_slice(&[r, g, b, 0xff]);
+        }
+    }
+    Ok(Icon::from_rgba(rgba, 16, 16)?)
 }
 
 unsafe extern "system" fn overlay_wnd_proc(
@@ -337,7 +356,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manager = GlobalHotKeyManager::new()?;
     manager.register(hotkey.clone())?;
 
-    let icon = make_tray_icon()?;
+    let icon = make_tray_icon(hinstance)?;
     let menu = tray_icon::menu::Menu::new();
     let id_capture = MenuId::new("capture");
     let id_settings = MenuId::new("settings");
