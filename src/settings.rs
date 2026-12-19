@@ -11,7 +11,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetDlgItemTextW, GetDlgItem,
     HMENU, LoadCursorW, LoadIconW, RegisterClassExW, SendMessageW, SetDlgItemTextW,
-    SetWindowLongPtrW as GetWindowLongPtrW_, ShowWindow,
+    GetWindowLongPtrW as GetWindowLongPtrW_, SetWindowLongPtrW, ShowWindow,
     BN_CLICKED, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, CW_USEDEFAULT,
     GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, SW_SHOW, WM_COMMAND, WM_CREATE,
     WM_DESTROY, WM_KEYDOWN, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE,

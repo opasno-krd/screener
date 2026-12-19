@@ -6,7 +6,7 @@ mod editor;
 mod gdi;
 mod settings;
 
-use capture::{bgra_to_rgba, Selection};
+use capture::{bgra_to_rgba, save_raw_png, Selection};
 use clipboard::copy_dib;
 use config::Config;
 use editor::Editor;
@@ -19,23 +19,21 @@ use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBui
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BITMAPINFO, DIB_RGB_COLORS, GetStockObject, GET_STOCK_OBJECT_FLAGS, InvalidateRect,
-    PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap, SelectObject, BitBlt, SRCCOPY, CreatePen, PEN_STYLE, PS_SOLID, SetDIBitsToDevice, Rectangle,
+    PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap, SelectObject, BitBlt, SRCCOPY, CreatePen, PEN_STYLE, SetDIBitsToDevice, Rectangle, DeleteObject,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE,
 };
-use windows::Win32::UI::Shell::{
-    NOTIFYICONDATAW,
-};
+use windows::Win32::UI::Shell;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetMessageW,
-    GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetWindowLongPtrW as GetWindowLongPtrW_, LoadCursorW,
     MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW,
     SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
     WM_ERASEBKGND, WM_LBUTTONDBLCLK,
     CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HWND_TOPMOST, IDC_ARROW,
-    IDI_APPLICATION, MSG, PM_REMOVE, QS_ALLINPUT,
+    MSG, PM_REMOVE, QS_ALLINPUT,
     SWP_NOACTIVATE, SW_HIDE, SW_SHOW, WM_APP, WM_DESTROY, WM_HOTKEY,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_QUIT, WM_RBUTTONDOWN,
     WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WS_EX_TOPMOST, WS_POPUP,
