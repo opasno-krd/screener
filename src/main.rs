@@ -7,7 +7,7 @@ mod gdi;
 mod settings;
 
 use capture::{bgra_to_rgba, capture_region, save_raw_png, Selection};
-use clipboard::{copy_dib, write_png};
+use clipboard::copy_dib;
 use config::Config;
 use editor::Editor;
 use gdi::{HBitmapGuard, HBrushGuard, HPenGuard, MemDc, ScreenDc};
@@ -18,10 +18,10 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use tray_icon::{menu::MenuEvent, Icon, menu::MenuId, menu::MenuItem, TrayIconBuilder};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    AlphaBlend, BLENDFUNCTION, BITMAPINFO, DIB_RGB_COLORS, GetStockObject, GET_STOCK_OBJECT_FLAGS,
-    HGDIOBJ, HDC, InvalidateRect, PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap,
-    CreateCompatibleDC, DeleteDC, DeleteObject, SelectObject, BitBlt, SRCCOPY, CreatePen,
-    PEN_STYLE, PS_SOLID, SetDIBitsToDevice, Rectangle,
+    BITMAPINFO, DIB_RGB_COLORS, GetStockObject, GET_STOCK_OBJECT_FLAGS, HGDIOBJ, InvalidateRect,
+    PAINTSTRUCT, UpdateWindow, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
+    SelectObject, BitBlt, SRCCOPY, CreatePen, PEN_STYLE, PS_SOLID, SetDIBitsToDevice, Rectangle,
+    AlphaBlend, BLENDFUNCTION,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -422,16 +422,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let _ = UpdateWindow(hwnd);
                             let _ = InvalidateRect(Some(hwnd), None, false);
                         }
-                    let mut rgb: Vec<u8> = Vec::new();
-                    unsafe {
-                        let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
-                        if !state_ptr.is_null() {
-                            let st = &mut *state_ptr;
-                            if s.x >= 0 && s.y >= 0 && s.w > 0 && s.h > 0
-                                && (s.x + s.w) <= st.screen_w && (s.y + s.h) <= st.screen_h
-                            {
-                                let row = st.screen_w as usize * 4;
-                                let sx = s.x as usize * 4;
+                        let mut rgb: Vec<u8> = Vec::new();
+                        unsafe {
+                            let state_ptr = GetWindowLongPtrW_(hwnd, GWLP_USERDATA) as *mut State;
+                            if !state_ptr.is_null() {
+                                let st = &mut *state_ptr;
+                                if s.x >= 0 && s.y >= 0 && s.w > 0 && s.h > 0
+                                    && (s.x + s.w) <= st.screen_w && (s.y + s.h) <= st.screen_h
+                                {
+                                    let row = st.screen_w as usize * 4;
+                                    let sx = s.x as usize * 4;
                                 let mut out = Vec::with_capacity((s.w * s.h * 4) as usize);
                                 for row_i in 0..s.h {
                                     let src_off = (s.y as usize + row_i as usize) * row + sx;

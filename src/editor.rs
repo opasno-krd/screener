@@ -49,8 +49,10 @@ impl Editor {
                 undo: VecDeque::with_capacity(64),
                 tool: ToolKind::Pen,
                 drawing: false,
-                start: (0, 0),
-                cur: (0, 0),
+                start_x: 0,
+                start_y: 0,
+                cur_x: 0,
+                cur_y: 0,
                 current_color: RgbColor::RED,
                 current_thickness: 2,
                 pixel_cell: 8,
@@ -209,22 +211,20 @@ impl Editor {
         if !self.drawing {
             return None;
         }
-        let (sx, sy) = self.start;
-        let (cx, cy) = self.cur;
         let col = self.current_color;
         let th = self.current_thickness;
         match self.tool {
             ToolKind::Pen => Some(Shape::Pen { pts: self.current_points.clone(), color: col, thickness: th }),
-            ToolKind::Arrow => Some(Shape::Arrow { x1: sx, y1: sy, x2: cx, y2: cy, color: col, thickness: th }),
+            ToolKind::Arrow => Some(Shape::Arrow { x1: self.start_x, y1: self.start_y, x2: self.cur_x, y2: self.cur_y, color: col, thickness: th }),
             ToolKind::Rect => {
-                let w = cx - sx;
-                let h = cy - sy;
-                Some(Shape::Rect { x: sx, y: sy, w, h, color: col, thickness: th })
+                let w = self.cur_x - self.start_x;
+                let h = self.cur_y - self.start_y;
+                Some(Shape::Rect { x: self.start_x, y: self.start_y, w, h, color: col, thickness: th })
             }
             ToolKind::Pixelate => {
-                let w = cx - sx;
-                let h = cy - sy;
-                Some(Shape::Pixelate { x: sx, y: sy, w, h, cell: self.pixel_cell })
+                let w = self.cur_x - self.start_x;
+                let h = self.cur_y - self.start_y;
+                Some(Shape::Pixelate { x: self.start_x, y: self.start_y, w, h, cell: self.pixel_cell })
             }
             ToolKind::Color(_) | ToolKind::Thickness(_) | ToolKind::Undo | ToolKind::Copy | ToolKind::Save | ToolKind::Close => None,
         }
@@ -233,6 +233,14 @@ impl Editor {
     fn draw_shape(&self, hdc: windows::Win32::Graphics::Gdi::HDC, s: &Shape) {
         unsafe {
             match s {
+                Shape::Line { x1, y1, x2, y2, color, thickness } => {
+                    if let Some(pen) = HPenGuard::new(PS_SOLID, *thickness, color.to_colorref()) {
+                        let oldp = SelectObject(hdc, pen.0.into());
+                        MoveToEx(hdc, *x1, *y1, None);
+                        LineTo(hdc, *x2, *y2);
+                        let _ = SelectObject(hdc, oldp);
+                    }
+                }
                 Shape::Pen { pts, color, thickness } => {
                     if let Some(pen) = HPenGuard::new(PS_SOLID, *thickness, color.to_colorref()) {
                         let oldp = SelectObject(hdc, pen.0.into());
@@ -244,14 +252,6 @@ impl Editor {
                             MoveToEx(hdc, pts[0].0, pts[0].1, None);
                             LineTo(hdc, pts[0].0, pts[0].1);
                         }
-                        let _ = SelectObject(hdc, oldp);
-                    }
-                }
-                Shape::Line { x1, y1, x2, y2, color, thickness } => {
-                    if let Some(pen) = HPenGuard::new(PS_SOLID, *thickness, color.to_colorref()) {
-                        let oldp = SelectObject(hdc, pen.0.into());
-                        MoveToEx(hdc, *x1, *y1, None);
-                        LineTo(hdc, *x2, *y2);
                         let _ = SelectObject(hdc, oldp);
                     }
                 }
@@ -362,6 +362,23 @@ impl Editor {
                     Rectangle(hdc, *bx, *by, *bx + *bw, *by + *bh);
                     let _ = SelectObject(hdc, old);
                 }
+                if let ToolKind::Color(i) = action {
+                    if let Some(c) = PALETTE.get(*i) {
+                        if let Some(b2) = HBrushGuard::solid(c.to_colorref()) {
+                            let old2 = SelectObject(hdc, b2.0.into());
+                            Rectangle(hdc, *bx + 2, *by + 2, *bx + *bw - 2, *by + *bh - 2);
+                            let _ = SelectObject(hdc, old2);
+                        }
+                    }
+                }
+                if let ToolKind::Thickness(t) = action {
+                    if let Some(p) = HPenGuard::new(PS_SOLID, *t, COLORREF(0x00FFFFFF)) {
+                        let oldp = SelectObject(hdc, p.0.into());
+                        MoveToEx(hdc, *bx + 4, *by + *bh / 2, None);
+                        LineTo(hdc, *bx + *bw - 4, *by + *bh / 2);
+                        let _ = SelectObject(hdc, oldp);
+                    }
+                }
                 let label = match action {
                     ToolKind::Pen => "P",
                     ToolKind::Arrow => "A",
@@ -371,30 +388,11 @@ impl Editor {
                     ToolKind::Copy => "C",
                     ToolKind::Save => "S",
                     ToolKind::Close => "X",
-                    ToolKind::Color(i) => "",
+                    ToolKind::Color(_) => "",
                     ToolKind::Thickness(_) => "",
                 };
                 if !label.is_empty() {
                     let _ = windows::Win32::Graphics::Gdi::TextOutA(hdc, *bx + 6, *by + 6, label.as_bytes());
-                }
-                if let ToolKind::Color(i) = action {
-                    if let Some(c) = PALETTE.get(*i) {
-                        let sq = HBrushGuard::solid(c.to_colorref());
-                        if let Some(b2) = sq {
-                            let old2 = SelectObject(hdc, b2.0.into());
-                            Rectangle(hdc, *bx + 2, *by + 2, *bx + *bw - 2, *by + *bh - 2);
-                            let _ = SelectObject(hdc, old2);
-                        }
-                    }
-                }
-                if let ToolKind::Thickness(t) = action {
-                    let pen = HPenGuard::new(PS_SOLID, *t, COLORREF(0x00FFFFFF));
-                    if let Some(p) = pen {
-                        let oldp = SelectObject(hdc, p.0.into());
-                        MoveToEx(hdc, *bx + 4, *by + *bh / 2, None);
-                        LineTo(hdc, *bx + *bw - 4, *by + *bh / 2);
-                        let _ = SelectObject(hdc, oldp);
-                    }
                 }
             }
         }
@@ -481,8 +479,10 @@ unsafe extern "system" fn edit_wnd_proc(
                         return LRESULT(0);
                     }
                     ed.drawing = true;
-                    ed.start = (img_x, img_y);
-                    ed.cur = (img_x, img_y);
+                    ed.start_x = img_x;
+                    ed.start_y = img_y;
+                    ed.cur_x = img_x;
+                    ed.cur_y = img_y;
                     ed.current_points.clear();
                     ed.current_points.push((img_x, img_y));
                     let _ = unsafe { SetCapture(hwnd) };
@@ -490,7 +490,8 @@ unsafe extern "system" fn edit_wnd_proc(
                 }
                 WM_MOUSEMOVE => {
                     if ed.drawing {
-                        ed.cur = (img_x, img_y);
+                        ed.cur_x = img_x;
+                        ed.cur_y = img_y;
                         if ed.tool == ToolKind::Pen {
                             ed.current_points.push((img_x, img_y));
                         }

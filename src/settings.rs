@@ -3,18 +3,17 @@ use crate::config::Config;
 use crate::gdi::HBrushGuard;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{UpdateWindow, HBRUSH};
+use windows::Win32::Graphics::Gdi::UpdateWindow;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyNameTextW, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetDlgItemTextW, GetDlgItem,
-    GetMessageW, GetWindowLongPtrW as GetWindowLongPtrW_, HMENU, LoadCursorW, LoadIconW,
-    MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassExW, SendMessageW,
-    SetDlgItemTextW, SetWindowLongPtrW, ShowWindow, TranslateMessage,
-    BM_GETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, CW_USEDEFAULT,
-    GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, MB_OK, SW_SHOW, WM_COMMAND, WM_CREATE,
+    HMENU, LoadCursorW, LoadIconW, RegisterClassExW, SendMessageW, SetDlgItemTextW,
+    SetWindowLongPtrW, ShowWindow,
+    BN_CLICKED, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, CW_USEDEFAULT,
+    GWLP_USERDATA, IDC_ARROW, IDI_APPLICATION, SW_SHOW, WM_COMMAND, WM_CREATE,
     WM_DESTROY, WM_KEYDOWN, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE,
     WS_BORDER, WS_CHILD, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
 };
